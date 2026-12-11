@@ -64,4 +64,24 @@ RSpec.describe Emfsvg::SvgBuilder do
     expect(builder.to_s.b).to eq(expected.b)
     expect(builder.to_s.bytesize).to eq(expected.bytesize)
   end
+
+  { "TAB" => ["\t", "&#9;"], "LF" => ["\n", "&#10;"], "CR" => ["\r", "&#13;"] }.each do |name, (value, escaped)|
+    it "rejects expanded attribute #{name} before allocating its escaped copy" do
+      value = value.dup
+      prefix = '<g a="'
+      builder = described_class.new(max_output_bytes: prefix.bytesize + escaped.bytesize - 1)
+      expect(value).not_to receive(:gsub)
+      expect { builder.tag("g", { "a" => value }, single: true) }.to raise_error(Emfsvg::ResourceLimitError) { |error|
+        expect(error.actual).to eq(prefix.bytesize + escaped.bytesize)
+      }
+      expect(builder.to_s).to eq(prefix)
+    end
+  end
+
+  it "accepts escaped attribute whitespace at the inclusive budget boundary" do
+    expected = '<g a="&#9;&#10;&#13;&#13;&#10;"/>'
+    builder = described_class.new(max_output_bytes: expected.bytesize)
+    builder.tag("g", { "a" => "\t\n\r\r\n" }, single: true)
+    expect(builder.to_s).to eq(expected)
+  end
 end

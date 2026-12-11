@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "spec_helper"
+require "nokogiri"
 
 RSpec.describe Emfsvg::SvgBuilder do
   it "appends a single tag with attributes and no leading space before />" do
@@ -17,6 +18,14 @@ RSpec.describe Emfsvg::SvgBuilder do
   it "escapes XML special characters in attributes" do
     out = described_class.new.tag("text", { "data" => %(a<b"c>&d) }, single: true).to_s
     expect(out).to include('data="a&lt;b&quot;c&gt;&amp;d"')
+  end
+
+  it "preserves attribute whitespace through XML attribute-value normalization" do
+    value = "a\tb\nc\rd\r\ne &#9; &#10; &#13;"
+    out = described_class.new.tag("text", { "data" => value }, single: true).to_s
+
+    expect(Nokogiri::XML(out, &:strict).root["data"]).to eq(value)
+    expect(out).to eq('<text data="a&#9;b&#10;c&#13;d&#13;&#10;e &amp;#9; &amp;#10; &amp;#13;"/>')
   end
 
   it "escapes XML special characters in text content" do

@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "spec_helper"
+require "nokogiri"
 require "rexml/document"
 require "rexml/parsers/pullparser"
 
@@ -38,7 +39,7 @@ RSpec.describe "SvgBuilder seeded XML properties" do
     it "round-trips legal text and attributes (seed 0x5A6B2026, case #{index})" do
       root = parse_builder(valid)
       expect(root.text).to eq(valid.gsub(/\r\n?/, "\n"))
-      expect(root.attributes["data"]).to eq(valid.gsub(/\r\n?/, "\n"))
+      expect(root.attributes["data"]).to eq(valid)
     end
 
     it "renders lone UTF-16 surrogates with namespace #{prefix.inspect} (case #{index})" do
@@ -81,6 +82,10 @@ RSpec.describe "SvgBuilder seeded XML properties" do
   def parse_builder(value)
     builder = Emfsvg::SvgBuilder.new
     builder.tag("text", { "data" => value }) { builder.text(value) }
+    # REXML leaves literal attribute whitespace unnormalized; libxml2 applies
+    # XML attribute-value normalization and catches missing character references.
+    root = Nokogiri::XML(builder.to_s, &:strict).root
+    expect(root["data"]).to eq(value)
     parse_svg(builder.to_s)
   end
 
