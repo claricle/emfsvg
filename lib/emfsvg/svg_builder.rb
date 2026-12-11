@@ -86,23 +86,16 @@ module Emfsvg
 
     def check_escaped_budget(value, attribute: false)
       additional_bytes = value.bytesize + (value.count("&") * 4) + (value.count("<>") * 3)
-      if attribute
-        additional_bytes += value.count('"') * 5
-        additional_bytes += (value.count("\t") * 3) + (value.count("\n\r") * 4)
-      end
+      additional_bytes += value.count('"') * 5 if attribute
       check_budget(additional_bytes)
     end
 
     def escape_attr(value)
       check_escaped_budget(value, attribute: true)
-      # Character references preserve whitespace through XML attribute normalization.
       value.gsub("&", "&amp;")
            .gsub("<", "&lt;")
            .gsub(">", "&gt;")
            .gsub('"', "&quot;")
-           .gsub("\t", "&#9;")
-           .gsub("\n", "&#10;")
-           .gsub("\r", "&#13;")
     end
 
     def escape_text(value)

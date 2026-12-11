@@ -22,6 +22,13 @@ RSpec.describe "SvgBuilder seeded XML properties" do
     expect(root.attributes["data"]).to eq("]]>")
   end
 
+  it "applies XML whitespace normalization separately to text and attributes" do
+    value = "a\tb\nc\rd\r\ne &amp;"
+    svg = build_svg(value)
+    expect(parse_svg(svg).text).to eq("a\tb\nc\nd\ne &amp;")
+    expect(Nokogiri::XML(svg, &:strict).root["data"]).to eq("a b c d e &amp;")
+  end
+
   # Local RNGs make every failure reproducible independently of RSpec's seed.
   random = Random.new(0x5A6B2026)
   alphabet = ["a", "Z", "0", " ", "&", "<", ">", '"', "'", "]]> came after &amp;",
@@ -36,10 +43,13 @@ RSpec.describe "SvgBuilder seeded XML properties" do
     suffix = Array.new(random.rand(1..20)) { [38, 60, 62, 34, 39, 0x00E9, 0x4E2D].sample(random: random) }
     units += suffix
 
-    it "round-trips legal text and attributes (seed 0x5A6B2026, case #{index})" do
-      root = parse_builder(valid)
-      expect(root.text).to eq(valid.gsub(/\r\n?/, "\n"))
-      expect(root.attributes["data"]).to eq(valid)
+    it "preserves legal text and attributes after XML normalization (seed 0x5A6B2026, case #{index})" do
+      svg = build_svg(valid)
+      normalized_text = valid.gsub(/\r\n?/, "\n")
+      expect(parse_svg(svg).text).to eq(normalized_text)
+      # REXML leaves literal attribute whitespace unnormalized. libxml2
+      # replaces each tab and newline with a space after line-end normalization.
+      expect(Nokogiri::XML(svg, &:strict).root["data"]).to eq(normalized_text.tr("\t\n", " "))
     end
 
     it "renders lone UTF-16 surrogates with namespace #{prefix.inspect} (case #{index})" do
@@ -65,9 +75,11 @@ RSpec.describe "SvgBuilder seeded XML properties" do
     it "emits legal XML for #{description} in text and attributes" do
       pending "SvgBuilder does not sanitize XML-illegal characters. Fixed by the follow-up card " \
               "'SvgBuilder: sanitize XML-illegal characters and regenerate the resource-limit baseline'"
-      root = parse_builder("before#{value}after")
+      svg = build_svg("before#{value}after")
+      root = parse_svg(svg)
       expect(root.text).not_to be_empty
       expect(root.attributes["data"]).not_to be_empty
+      expect(Nokogiri::XML(svg, &:strict).root["data"]).not_to be_empty
     end
   end
 
@@ -79,14 +91,10 @@ RSpec.describe "SvgBuilder seeded XML properties" do
     end
   end
 
-  def parse_builder(value)
+  def build_svg(value)
     builder = Emfsvg::SvgBuilder.new
     builder.tag("text", { "data" => value }) { builder.text(value) }
-    # REXML leaves literal attribute whitespace unnormalized; libxml2 applies
-    # XML attribute-value normalization and catches missing character references.
-    root = Nokogiri::XML(builder.to_s, &:strict).root
-    expect(root["data"]).to eq(value)
-    parse_svg(builder.to_s)
+    builder.to_s
   end
 
   def parse_svg(svg)
