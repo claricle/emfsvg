@@ -10,16 +10,14 @@ RuboCop::RakeTask.new
 task default: %i[spec rubocop]
 
 namespace :coverage do
-  desc "Count corpus EMF records (EMF_CORPUS_DIR overrides ../emf/spec/fixtures)"
+  desc "Count pinned corpus EMF records (requires EMF_FIXTURE_ROOT)"
   task :report do
     require "json"
     require "fileutils"
     require_relative "lib/emfsvg"
+    require_relative "spec/support/parity_corpus"
 
-    root = ENV.fetch("EMF_CORPUS_DIR", File.expand_path("../emf/spec/fixtures", __dir__))
-    paths = Dir.glob(File.join(root, "{emf,emf-ea,simple}", "**", "*.[eE][mM][fF]"))
-    abort "No corpus EMF files found under #{root}" if paths.empty?
-
+    paths = Emfsvg::SpecSupport::ParityCorpus.new.source_paths
     metafiles = paths.lazy.map { |path| Emf.parse(File.binread(path)) }
     report = Emfsvg::Coverage.call(metafiles)
     destination = File.expand_path("docs/coverage/emf_records.json", __dir__)

@@ -2,6 +2,8 @@
 
 require "spec_helper"
 require "json"
+require "open3"
+require "rbconfig"
 
 RSpec.describe Emfsvg::Coverage do
   let(:records) { Emf::Emr::Binary::Records }
@@ -41,5 +43,32 @@ RSpec.describe Emfsvg::Coverage do
     expect(report.keys).to eq(report.keys.sort)
     expect(report.fetch("handled").keys).to eq(report.fetch("handled").keys.sort)
     expect(JSON.generate(report)).to eq(JSON.generate(described_class.call(files.reverse)))
+  end
+
+  describe "coverage:report" do
+    let(:project_root) { File.expand_path("../..", __dir__) }
+    let(:report_path) { File.join(project_root, "docs/coverage/emf_records.json") }
+
+    def run_report(environment)
+      Open3.capture3(environment, RbConfig.ruby, "-S", "rake", "coverage:report", chdir: project_root)
+    end
+
+    it "requires the explicit pinned corpus even when the legacy variable is set" do
+      original = File.binread(report_path)
+      _output, error, status = run_report("EMF_FIXTURE_ROOT" => nil, "EMF_CORPUS_DIR" => project_root)
+
+      expect(status.success?).to be(false)
+      expect(error).to include("set EMF_FIXTURE_ROOT to the pinned external emf checkout")
+      expect(File.binread(report_path)).to eq(original)
+    end
+
+    it "rejects a checkout at a different revision before writing the report" do
+      original = File.binread(report_path)
+      _output, error, status = run_report("EMF_FIXTURE_ROOT" => project_root)
+
+      expect(status.success?).to be(false)
+      expect(error).to include("corpus revision", "differs from")
+      expect(File.binread(report_path)).to eq(original)
+    end
   end
 end
