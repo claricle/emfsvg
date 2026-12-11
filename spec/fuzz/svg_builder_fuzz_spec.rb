@@ -2,11 +2,23 @@
 
 require "spec_helper"
 require "rexml/document"
+require "rexml/parsers/pullparser"
 
 RSpec.describe "SvgBuilder seeded XML properties" do
   let(:header_bytes) do
     bytes = Emfsvg::SpecSupport::FixturePath.read_fixture("image1.emf")
     bytes.byteslice(0, bytes.unpack1("@4V"))
+  end
+
+  it "rejects a literal CDATA terminator in ordinary text" do
+    expect { parse_svg("<text>]]></text>") }
+      .to raise_error(REXML::ParseException, /forbidden in character data/)
+  end
+
+  it "accepts escaped text and legal CDATA and attribute content" do
+    root = parse_svg('<text data="]]>">]]&gt;<![CDATA[]]]]></text>')
+    expect(root.texts.map(&:value).join).to eq("]]>]]")
+    expect(root.attributes["data"]).to eq("]]>")
   end
 
   # Local RNGs make every failure reproducible independently of RSpec's seed.
@@ -80,6 +92,15 @@ RSpec.describe "SvgBuilder seeded XML properties" do
       [9, 10, 13].include?(point) || (0x20..0xD7FF).cover?(point) ||
         (0xE000..0xFFFD).cover?(point) || (0x10000..0x10FFFF).cover?(point)
     end)
+    # REXML accepts a literal CDATA terminator in ordinary character data.
+    # Pull events expose the source text before entity decoding.
+    parser = REXML::Parsers::PullParser.new(utf8)
+    while parser.has_next?
+      event = parser.pull
+      if event.text? && event[0].include?("]]>")
+        raise REXML::ParseException, "Literal ]]> is forbidden in character data"
+      end
+    end
     REXML::Document.new(utf8).root.tap { |root| expect(root).not_to be_nil }
   end
 
