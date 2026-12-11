@@ -9,21 +9,23 @@ module Emfsvg
   # are needed, extend the table via `scripts/dump_rand.c`.
   class BsdRand
     SEQUENCE_PATH = File.expand_path("bsd_rand_sequence.txt", __dir__)
-    @values = File.readlines(SEQUENCE_PATH, chomp: true).map(&:to_i)
-    @index = 0
+    VALUES = File.readlines(SEQUENCE_PATH, chomp: true).map(&:to_i).freeze
 
-    class << self
-      def next
-        v = @values[@index]
-        @index += 1
-        v
-      end
-
-      def reset
-        @index = 0
-      end
-
-      attr_reader :values
+    def initialize
+      @values = VALUES
+      reset
     end
+
+    def next
+      v = @values[@index]
+      @index += 1
+      v
+    end
+
+    def reset
+      @index = 0
+    end
+
+    attr_reader :values
   end
 end
