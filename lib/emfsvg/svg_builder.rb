@@ -91,6 +91,7 @@ module Emfsvg
     end
 
     def escape_attr(value)
+      value = xml_text(value)
       check_escaped_budget(value, attribute: true)
       value.gsub("&", "&amp;")
            .gsub("<", "&lt;")
@@ -99,8 +100,16 @@ module Emfsvg
     end
 
     def escape_text(value)
+      value = xml_text(value)
       check_escaped_budget(value)
       value.gsub("&", "&amp;").gsub("<", "&lt;").gsub(">", "&gt;")
+    end
+
+    def xml_text(value)
+      check_budget(value.bytesize)
+      value = value.dup.force_encoding(Encoding::UTF_8) if value.encoding == Encoding::BINARY
+      value.encode(Encoding::UTF_8, invalid: :replace, undef: :replace)
+           .gsub(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/, "\uFFFD")
     end
   end
 end
