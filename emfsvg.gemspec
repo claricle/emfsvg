@@ -14,7 +14,7 @@ Gem::Specification.new do |spec|
                      "Consumes the `emf` gem's domain model. Replaces the FFI " \
                      "wrapper around libemf2svg with a pure-Ruby transformer."
   spec.homepage = "https://github.com/claricle/emfsvg"
-  spec.license = "BSD-2-Clause"
+  spec.license = "BSD-3-Clause"
   spec.required_ruby_version = ">= 3.1.0"
 
   spec.metadata["homepage_uri"] = spec.homepage
