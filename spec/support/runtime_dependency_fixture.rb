@@ -8,7 +8,7 @@ require "json"
 module Emfsvg
   module SpecSupport
     module RuntimeDependencyFixture
-      RUNTIME_REVISION = "327c36b49743bcb9799c20123218f0bae965f1de"
+      RUNTIME_REVISION = "39e9054f15c679cbbd9e254d49ad95a72e3e1d7f"
       RUNTIME_REMOTE = "https://github.com/claricle/emf.git"
       LOCKFILE = File.expand_path("../../Gemfile.lock", __dir__)
 
@@ -23,8 +23,8 @@ module Emfsvg
       def with_runtime_dependency_lock(revision: RUNTIME_REVISION, remote: RUNTIME_REMOTE)
         Dir.mktmpdir("runtime-dependency") do |directory|
           lockfile = File.join(directory, "Gemfile.lock")
-          contents = File.read(LOCKFILE).sub(/^    emf \(0\.2\.0\)\n/, "")
-          git = "GIT\n  remote: #{remote}\n  revision: #{revision}\n  ref: #{revision}\n  specs:\n    emf (0.2.0)\n\n"
+          contents = File.read(LOCKFILE).sub(/^    emf \(0\.2\.1\)\n/, "")
+          git = "GIT\n  remote: #{remote}\n  revision: #{revision}\n  ref: #{revision}\n  specs:\n    emf (0.2.1)\n\n"
           contents = git + contents
           File.write(lockfile, contents)
           yield lockfile

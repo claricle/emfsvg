@@ -131,8 +131,8 @@ RSpec.describe ParityProvenance do
     expect(locked.source).to be_a(Bundler::Source::Rubygems)
     expect(runtime).to include(
       "status" => "qualified", "source" => "rubygems", "version" => locked.version.to_s,
-      "source_revision" => "327c36b49743bcb9799c20123218f0bae965f1de",
-      "package_sha256" => "6b3add05605260d646ec1d732da139eb972016c6fe4547aa60846a2ac2f542fa"
+      "source_revision" => "39e9054f15c679cbbd9e254d49ad95a72e3e1d7f",
+      "package_sha256" => "83e8334a5e50ebb60815bad142828f2dc17cf5c3285933eebcb6077116b9ea31"
     )
     expect(described_class.new.errors).to be_empty
   end
