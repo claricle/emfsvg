@@ -106,25 +106,47 @@ RSpec.describe FontQualification do
     expect(qualifier.ruby_vectors.map { |vector| vector.fetch("output") }).to eq(["אבגד", "“ƒΩ≈", "", "", ","])
   end
 
-  it "renders glyph-index bytes identically for file parity and calibration using the exported contract" do
-    previous = ENV.fetch("EMFSVG_FONT_CONTRACT", nil)
-    contract_path = File.join(@directory, "contract.json")
-    File.write(contract_path, JSON.generate(@contract))
-    ENV["EMFSVG_FONT_CONTRACT"] = contract_path
-    provider = described_class.for_corpus.font_provider
+  let(:glyph_index_bytes) do
     svg = '<svg xmlns="http://www.w3.org/2000/svg" width="50" height="50">' \
           '<text x="1" y="20" font-family="Arial" font-size="12">abcd</text></svg>'
     model = Emf.parse(Emfsvg.from_svg(svg))
     record = model.records.map(&:wire).grep(Emf::Emr::Binary::Records::ExtTextOutW).first
     record.f_options = Emfsvg::GlyphIndexMapper::ETO_GLYPH_INDEX
     record.trailing = [672, 673, 674, 675].pack("v*") + record.trailing.to_s.byteslice(8..)
-    bytes = Emf.serialize(model)
+    Emf.serialize(model)
+  end
+
+  it "renders glyph-index bytes identically for file parity and calibration using the exported contract" do
+    previous = ENV.fetch("EMFSVG_FONT_CONTRACT", nil)
+    contract_path = File.join(@directory, "contract.json")
+    File.write(contract_path, JSON.generate(@contract))
+    ENV["EMFSVG_FONT_CONTRACT"] = contract_path
+    provider = described_class.for_corpus.font_provider
+    bytes = glyph_index_bytes
     path = File.join(@directory, "glyphs.emf")
     File.binwrite(path, bytes)
     rendered = Emfsvg.from_file(path, font_provider: provider)
     expect(rendered).to include("<![CDATA[אבגד]]>")
     expect(Emfsvg::ResourceCalibration::ConversionChild.convert(bytes))
       .to include("svg" => rendered, "warnings" => [], "exception" => nil)
+  ensure
+    ENV["EMFSVG_FONT_CONTRACT"] = previous
+  end
+
+  it "reports a font changed between calibration renders instead of recording empty glyph text" do
+    previous = ENV.fetch("EMFSVG_FONT_CONTRACT", nil)
+    path = File.join(@directory, "contract.json")
+    File.write(path, JSON.generate(@contract))
+    ENV["EMFSVG_FONT_CONTRACT"] = path
+    child = Emfsvg::ResourceCalibration::ConversionChild
+    expect(child.convert(glyph_index_bytes).fetch("svg")).to include("<![CDATA[אבגד]]>")
+
+    font = @contract.fetch("fonts").fetch("arial_regular").fetch("path")
+    File.binwrite(font, "changed")
+    result = child.convert(glyph_index_bytes)
+    expect(result.fetch("exception"))
+      .to include("class" => "RuntimeError", "message" => "File checksum mismatch for #{font}")
+    expect(result).to include("svg" => nil, "output_bytes" => 0)
   ensure
     ENV["EMFSVG_FONT_CONTRACT"] = previous
   end

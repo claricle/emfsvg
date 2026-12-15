@@ -39,18 +39,14 @@ module Emfsvg
                      "selection_before" => before, "selection_after" => selection)
       end
 
-      # Calibration starts a fresh process per input. Load and verify the
-      # contract only on the first glyph-index run in that process.
+      # Verify before rendering so the mapper cannot treat contract errors
+      # as missing glyphs.
       def self.corpus_font_provider
         path = ENV.fetch("EMFSVG_FONT_CONTRACT", nil)
         return unless path
 
-        provider = nil
-        lambda do |family|
-          require_relative "font_qualification"
-          provider ||= FontQualification.for_corpus(path).font_provider
-          provider.call(family)
-        end
+        require_relative "font_qualification"
+        FontQualification.for_corpus(path).font_provider
       end
 
       def self.convert(bytes)
