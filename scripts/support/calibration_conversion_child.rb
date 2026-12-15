@@ -39,6 +39,16 @@ module Emfsvg
                      "selection_before" => before, "selection_after" => selection)
       end
 
+      # Verify before rendering so the mapper cannot treat contract errors
+      # as missing glyphs.
+      def self.corpus_font_provider
+        path = ENV.fetch("EMFSVG_FONT_CONTRACT", nil)
+        return unless path
+
+        require_relative "font_qualification"
+        FontQualification.for_corpus(path).font_provider
+      end
+
       def self.convert(bytes)
         captured = StringIO.new
         previous = $stderr
@@ -46,7 +56,7 @@ module Emfsvg
         svg = nil
         failure = nil
         begin
-          svg = Emfsvg.from_bytes(bytes)
+          svg = Emfsvg.from_bytes(bytes, font_provider: corpus_font_provider)
         rescue StandardError => e
           failure = exception(e).merge("cause" => exception(e.cause))
         end

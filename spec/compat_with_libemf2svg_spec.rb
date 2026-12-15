@@ -2,10 +2,12 @@
 
 require "spec_helper"
 require "support/parity_corpus"
+require_relative "../scripts/support/font_qualification"
 require "support/parity_comparison"
 
 # Committed C artifacts are the oracle; ordinary specs never invoke live C.
 RSpec.describe "emfsvg vs libemf2svg reference" do
+  font_provider = FontQualification.for_corpus.font_provider
   corpus = Emfsvg::SpecSupport::ParityCorpus.new
   corpus.verify!
   comparison = Emfsvg::SpecSupport::ParityComparison
@@ -18,7 +20,8 @@ RSpec.describe "emfsvg vs libemf2svg reference" do
 
       it "#{name}.emf matches C bytes" do
         expected = File.binread(reference)
-        actual = comparison.c_reference_bytes(Emfsvg.from_file(source))
+        svg = Emfsvg.from_file(source, font_provider: font_provider)
+        actual = comparison.c_reference_bytes(svg)
         message = lambda do
           comparison.difference(group: "ruby_to_c_golden", name: name, reference: reference,
                                 expected: expected, actual: actual)
@@ -44,7 +47,7 @@ RSpec.describe "emfsvg vs libemf2svg reference" do
 
       it "#{name}.emf matches C bytes and contains valid SVG elements" do
         expected = File.binread(reference)
-        svg = Emfsvg.from_file(corpus.source_path(entry))
+        svg = Emfsvg.from_file(corpus.source_path(entry), font_provider: font_provider)
         actual = comparison.c_reference_bytes(svg)
         aggregate_failures do
           message = lambda do
@@ -69,8 +72,9 @@ RSpec.describe "emfsvg vs libemf2svg reference" do
     rows = corpus.fixtures.map do |entry|
       source = corpus.source_path(entry)
       reference = corpus.artifact_path(entry, "golden")
+      svg = Emfsvg.from_file(source, font_provider: font_provider)
       [entry.fetch("name"), Digest::SHA256.file(source).hexdigest, Digest::SHA256.file(reference).hexdigest,
-       Digest::SHA256.hexdigest(comparison.c_reference_bytes(Emfsvg.from_file(source)))]
+       Digest::SHA256.hexdigest(comparison.c_reference_bytes(svg))]
     end
     expect(comparison.inventory_digest(rows)).to eq(inventory.fetch("compatibility_sha256"))
   end

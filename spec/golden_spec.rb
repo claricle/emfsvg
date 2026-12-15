@@ -3,6 +3,7 @@
 require "spec_helper"
 require "support/parity_corpus"
 require "support/parity_comparison"
+require_relative "../scripts/support/font_qualification"
 
 # Check the Ruby root viewBox, then compare every remaining byte against
 # the committed C baseline under spec/fixtures/golden/.
@@ -13,6 +14,7 @@ require "support/parity_comparison"
 #   git commit spec/fixtures/golden/
 
 RSpec.describe "emfsvg golden master" do
+  font_provider = FontQualification.for_corpus.font_provider
   emf_paths = Emfsvg::SpecSupport::ParityCorpus.new.source_paths
 
   emf_paths.each do |emf|
@@ -20,7 +22,8 @@ RSpec.describe "emfsvg golden master" do
     golden_path = Emfsvg::SpecSupport::FixturePath.fixture("golden", "#{name}.svg")
 
     it "emfsvg output for #{name} matches golden baseline" do
-      actual = Emfsvg::SpecSupport::ParityComparison.c_reference_bytes(Emfsvg.from_file(emf))
+      svg = Emfsvg.from_file(emf, font_provider: font_provider)
+      actual = Emfsvg::SpecSupport::ParityComparison.c_reference_bytes(svg)
       expected = File.read(golden_path)
       expect(actual).to eq(expected),
                         -> { golden_diff(name, expected, actual) }

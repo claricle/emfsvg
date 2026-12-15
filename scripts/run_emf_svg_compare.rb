@@ -8,7 +8,8 @@
 # Usage:
 #   bundle exec ruby scripts/run_emf_svg_compare.rb [limit] [tolerance]
 #
-# Requires explicit EMF_FIXTURE_ROOT, EMF2SVG_REF_PATH and EMF2SVG_REF_LIB_DIR.
+# Requires explicit EMF_FIXTURE_ROOT, EMF2SVG_REF_PATH, EMF2SVG_REF_LIB_DIR
+# and EMFSVG_FONT_CONTRACT.
 # See spec/fixtures/README.adoc for the pinned corpus and reference setup.
 
 $LOAD_PATH.unshift(File.expand_path("../lib", __dir__))
@@ -16,6 +17,7 @@ $LOAD_PATH.unshift(File.expand_path("../spec", __dir__))
 require "emfsvg"
 require "support/svg_matcher"
 require "support/emfsvg_compat"
+require "support/parity_comparison"
 require "support/parity_corpus"
 
 def categorise(reason)
@@ -61,7 +63,8 @@ fail_categories = Hash.new(0)
 
 fixtures.each do |emf_path|
   emfsvg_svg = begin
-    Emfsvg.from_file(emf_path)
+    svg = Emfsvg::Compat.generate_emfsvg(emf_path)
+    Emfsvg::SpecSupport::ParityComparison.c_reference_bytes(svg)
   rescue StandardError => e
     errors += 1
     fail_categories["emfsvg-error: #{e.class}"] += 1
@@ -90,6 +93,7 @@ fixtures.each do |emf_path|
 end
 
 puts "EMF→SVG fidelity vs libemf2svg (tolerance=#{tolerance})"
+puts "Comparisons exclude the verified Ruby root viewBox."
 puts "=" * 70
 puts "Total fixtures:           #{fixtures.size}"
 puts "emfsvg rendered:          #{emfsvg_ok}"
