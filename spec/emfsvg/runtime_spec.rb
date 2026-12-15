@@ -124,6 +124,27 @@ RSpec.describe Emfsvg::Runtime do
     end
     let(:emf_bytes) { File.binread(emf_path) }
 
+    it "names the rejected font provider before loading the native engine" do
+      with_missing_native_library
+      with_runtime_mode("native")
+      provider = ->(_family) {}
+
+      expect { described_class.from_bytes(emf_bytes, font_provider: provider) }
+        .to raise_error(ArgumentError, /non-default #{Regexp.escape({ font_provider: provider }.inspect)}/)
+    end
+
+    %w[auto native].each do |mode|
+      it "names the rejected font provider with a loadable engine in #{mode} mode" do
+        skip_unless_native_built
+        with_native_library(built_library)
+        with_runtime_mode(mode)
+        provider = ->(_family) {}
+
+        expect { described_class.from_bytes(emf_bytes, font_provider: provider) }
+          .to raise_error(ArgumentError, /non-default #{Regexp.escape({ font_provider: provider }.inspect)}/)
+      end
+    end
+
     %w[auto ruby].each do |mode|
       it "passes the font provider through the Ruby renderer in #{mode} mode" do
         with_missing_native_library
