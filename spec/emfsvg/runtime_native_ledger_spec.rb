@@ -28,9 +28,12 @@
 # fallback, never a silent switch). The ledger line warns, e.g.
 # `native emfsvg: 208 same (14 raw, 194 quirk-normalized), 0 unported`.
 require "spec_helper"
+require_relative "../../scripts/support/font_qualification"
 
 RSpec.describe Emfsvg::Runtime do
   let(:built_library) { saved_native_library || Emfsvg::Native.library_path }
+  let(:fonts) { FontQualification.for_corpus }
+  let(:font_provider) { fonts.font_provider }
   let(:fixture_root) { ENV.fetch("EMF_FIXTURE_ROOT", nil) }
 
   # The smoke subset: deterministic across the corpus's source groups and
@@ -49,7 +52,14 @@ RSpec.describe Emfsvg::Runtime do
   around do |example|
     with_fresh_runtime do
       with_native_library(built_library)
-      example.run
+      next example.run unless built_library && fixture_root
+
+      Dir.mktmpdir("emfsvg-native-fonts") do |directory|
+        fonts.with_fontconfig(directory) do |env|
+          @native_font_env = env
+          example.run
+        end
+      end
     end
   end
 
@@ -69,11 +79,11 @@ RSpec.describe Emfsvg::Runtime do
     subset.each do |path|
       bytes = File.binread(path)
       with_runtime_mode("ruby")
-      ruby_bytes = described_class.from_bytes(bytes).to_s.b
+      ruby_bytes = described_class.from_bytes(bytes, font_provider: font_provider).to_s.b
 
       with_runtime_mode("native")
       begin
-        native_bytes = described_class.from_bytes(bytes).to_s.b
+        native_bytes = native_render(bytes)
       rescue Emfsvg::Error, Emfsvg::Native::NativeError => e
         unported << "#{path}: #{e.class}: #{e.message[0, 120]}"
         next
@@ -111,11 +121,11 @@ RSpec.describe Emfsvg::Runtime do
     sources.each do |path|
       bytes = File.binread(path)
       with_runtime_mode("ruby")
-      ruby_bytes = described_class.from_bytes(bytes).to_s.b
+      ruby_bytes = described_class.from_bytes(bytes, font_provider: font_provider).to_s.b
 
       with_runtime_mode("native")
       begin
-        native_bytes = described_class.from_bytes(bytes).to_s.b
+        native_bytes = native_render(bytes)
       rescue Emfsvg::Error, Emfsvg::Native::NativeError => e
         tally[:unported] << "#{File.basename(path)}: #{e.class}: #{e.message[0, 120]}"
         next
@@ -147,6 +157,16 @@ RSpec.describe Emfsvg::Runtime do
   end
 
   private
+
+  # The pinned Rust v1 ABI accepts no render options and uses Fontconfig.
+  # Restrict its lookup to the same four files as the Ruby provider.
+  def native_render(bytes)
+    previous = ENV.values_at("FONTCONFIG_FILE", "FONTCONFIG_PATH")
+    ENV.update(@native_font_env)
+    described_class.from_bytes(bytes).to_s.b
+  ensure
+    ENV["FONTCONFIG_FILE"], ENV["FONTCONFIG_PATH"] = previous
+  end
 
   def normalized(svg)
     Emfsvg::SpecSupport::QuirkNormalization.normalize(svg)

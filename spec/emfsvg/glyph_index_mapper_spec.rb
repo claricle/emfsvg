@@ -10,7 +10,13 @@ RSpec.describe Emfsvg::GlyphIndexMapper do
   include Emfsvg::SpecSupport::FontQualificationFixture
 
   let(:font_bytes) { @font_bytes }
-  let(:provider) { double("font provider") }
+  let(:requests) { [] }
+  let(:provider) do
+    lambda do |family|
+      requests << family
+      font_bytes if family == "Pinned Test"
+    end
+  end
   let(:mapper) { described_class.new(font_provider: provider) }
   let(:font_options) { { font_family: "Pinned Test", weight: 400, italic: 0, charset: 0 } }
 
@@ -31,7 +37,6 @@ RSpec.describe Emfsvg::GlyphIndexMapper do
   end
 
   before do
-    allow(provider).to receive(:call).with("Pinned Test").and_return(font_bytes)
     expect(Open3).not_to receive(:capture2)
     expect(Open3).not_to receive(:capture3)
     expect(Process).not_to receive(:spawn)
@@ -48,8 +53,8 @@ RSpec.describe Emfsvg::GlyphIndexMapper do
   end
 
   it "reuses the parsed cmap for repeated runs of the same font" do
-    expect(provider).to receive(:call).with("Pinned Test").once.and_return(font_bytes)
     2.times { expect(mapper.map([3], **font_options)).to eq("A") }
+    expect(requests).to eq(["Pinned Test"])
   end
 
   it "keeps maps isolated between providers" do
@@ -81,14 +86,19 @@ RSpec.describe Emfsvg::GlyphIndexMapper do
 
   [nil, "invalid font bytes"].each do |bytes|
     it "returns nil when the provider returns #{bytes.inspect}" do
-      allow(provider).to receive(:call).and_return(bytes)
-      expect(mapper.map([3], **font_options)).to be_nil
+      unavailable = described_class.new(font_provider: ->(_family) { bytes })
+      expect(unavailable.map([3], **font_options)).to be_nil
     end
   end
 
   it "caches a provider failure without falling back to host fonts" do
-    expect(provider).to receive(:call).once.and_raise(IOError, "font unavailable")
-    2.times { expect(mapper.map([3], **font_options)).to be_nil }
+    failing = lambda do |family|
+      requests << family
+      raise IOError, "font unavailable"
+    end
+    unavailable = described_class.new(font_provider: failing)
+    2.times { expect(unavailable.map([3], **font_options)).to be_nil }
+    expect(requests).to eq(["Pinned Test"])
   end
 
   describe "ETO_GLYPH_INDEX rendering" do

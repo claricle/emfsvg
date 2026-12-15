@@ -56,8 +56,9 @@ after validating the file and cmap checksums and required glyph mappings.
 Unknown keys fail. Ruby reads only the supplied files and does not search font directories.
 
 In full mode, only the pinned C child receives the isolated `FONTCONFIG_FILE`
-and `FONTCONFIG_PATH`. Its configuration allows the four supplied files,
-rejects other fonts and binds David to Verdana. Keep the files stable during
+and `FONTCONFIG_PATH`. Its configuration points to a temporary
+directory containing links to exactly the four verified files and binds David
+to Verdana. The links are removed after the run. Keep the files stable during
 qualification. Only the full report includes `fontconfig_sha256`.
 
 A successful `qualification.json` labels its `mode` as `full` or `ruby_only` and

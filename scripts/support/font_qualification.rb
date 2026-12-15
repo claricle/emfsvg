@@ -6,6 +6,7 @@ require "fontisan"
 require "json"
 require "open3"
 require "rexml/document"
+require "tmpdir"
 require "yaml"
 require_relative "../../lib/emfsvg/glyph_index_mapper"
 
@@ -29,6 +30,10 @@ class FontQualification
     ["David", [15], ","]
   ].freeze
 
+  def self.for_corpus(path = ENV.fetch("EMFSVG_FONT_CONTRACT"))
+    new(JSON.parse(File.read(path)), ruby_only: true)
+  end
+
   def initialize(contract, ruby_only: false)
     @contract = contract
     @ruby_only = ruby_only
@@ -43,25 +48,30 @@ class FontQualification
     end
   end
 
-  # No system configuration includes, and only explicitly supplied files allowed.
-  # This can inspect licensed host files in place without copying their bytes.
-  def configuration(cache)
-    paths = ROLES.map { |role| File.realpath(@fonts.fetch(role).fetch("path")) }
-    directories = paths.map { |path| File.dirname(path) }.uniq
-    # Fontconfig checks the directory itself before considering individual files.
-    allowed = directories + paths
-    raise "Fontconfig paths must be literal" if allowed.any? { |path| path.match?(/[?*]/) }
+  # Fontconfig globs can reject even an explicitly allowed long path.
+  # Give the native renderer a private directory with only these four
+  # faces, without scanning the source folders or copying font data.
+  def with_fontconfig(directory)
+    attest_fonts
+    Dir.mktmpdir("faces-", directory) do |faces|
+      ROLES.each do |role|
+        source = File.realpath(@fonts.fetch(role).fetch("path"))
+        target = File.join(faces, "#{role}#{File.extname(source)}")
+        File::ALT_SEPARATOR ? File.link(source, target) : File.symlink(source, target)
+      end
+      config = File.join(directory, "fonts.conf")
+      File.write(config, configuration(faces, File.join(directory, "cache")))
+      yield({ "FONTCONFIG_FILE" => config, "FONTCONFIG_PATH" => directory })
+    end
+  end
 
+  def configuration(faces, cache)
     <<~XML
       <?xml version="1.0"?>
       <!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">
       <fontconfig>
-        #{directories.map { |path| "<dir>#{CGI.escapeHTML(path)}</dir>" }.join("\n")}
+        <dir>#{CGI.escapeHTML(faces)}</dir>
         <cachedir>#{CGI.escapeHTML(File.expand_path(cache))}</cachedir>
-        <selectfont>
-          <acceptfont>#{allowed.map { |path| "<glob>#{CGI.escapeHTML(path)}</glob>" }.join}</acceptfont>
-          <rejectfont><glob>*</glob></rejectfont>
-        </selectfont>
         <match target="pattern">
           <test name="family" compare="eq"><string>David</string></test>
           <edit name="family" mode="assign" binding="strong"><string>Verdana</string></edit>
@@ -84,10 +94,10 @@ class FontQualification
       report["c_reference"] = { "status" => "not_run", "reason" => "Ruby-only mode does not qualify C" }
     else
       directory = File.expand_path(@contract.fetch("output_directory"))
-      config = File.join(directory, "fonts.conf")
-      File.write(config, configuration(File.join(directory, "cache")))
-      report["fontconfig_sha256"] = Digest::SHA256.file(config).hexdigest
-      report["c_reference"] = native_vectors({ "FONTCONFIG_FILE" => config, "FONTCONFIG_PATH" => directory })
+      with_fontconfig(directory) do |env|
+        report["fontconfig_sha256"] = Digest::SHA256.file(env.fetch("FONTCONFIG_FILE")).hexdigest
+        report["c_reference"] = native_vectors(env)
+      end
     end
     report
   end

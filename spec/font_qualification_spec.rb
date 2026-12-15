@@ -4,6 +4,7 @@ require "spec_helper"
 require "fontisan"
 require "rbconfig"
 require_relative "../scripts/support/font_qualification"
+require_relative "../scripts/support/calibration_conversion_child"
 
 RSpec.describe FontQualification do
   include Emfsvg::SpecSupport::FontQualificationFixture
@@ -32,16 +33,25 @@ RSpec.describe FontQualification do
     extra = File.join(@directory, "unqualified.ttf")
     File.write(extra, "unqualified")
     previous = ENV.fetch("FONTCONFIG_FILE", nil)
-    configuration = qualifier.configuration(File.join(@directory, "cache"))
-    document = REXML::Document.new(configuration)
-    expect(REXML::XPath.match(document, "//include")).to be_empty
-    allowed = REXML::XPath.match(document, "//acceptfont/glob").map(&:text)
-    paths = @contract.fetch("fonts").values.map { |font| File.realpath(font.fetch("path")) }
-    expect(allowed).to eq([File.realpath(@directory), *paths])
-    expect(allowed).not_to include(File.realpath(extra))
-    expect(REXML::XPath.match(document, "//rejectfont/glob").map(&:text)).to eq(["*"])
-    expect(REXML::XPath.first(document, "//test[@name='family']/string").text).to eq("David")
-    expect(REXML::XPath.first(document, "//edit[@name='family']/string").text).to eq("Verdana")
+    output = File.join(@directory, "long-path-" * 14)
+    Dir.mkdir(output)
+    faces = nil
+    qualifier.with_fontconfig(output) do |env|
+      document = REXML::Document.new(File.read(env.fetch("FONTCONFIG_FILE")))
+      expect(REXML::XPath.match(document, "//include")).to be_empty
+      directories = REXML::XPath.match(document, "//dir").map(&:text)
+      expect(directories.size).to eq(1)
+      faces = directories.first
+      selected = Dir.children(faces).map { |entry| File.join(faces, entry) }
+      expect(selected.size).to eq(4)
+      @contract.fetch("fonts").each do |role, font|
+        expect(File.identical?(File.join(faces, "#{role}.ttf"), font.fetch("path"))).to be(true)
+      end
+      expect(selected.none? { |path| File.identical?(path, extra) }).to be(true)
+      expect(REXML::XPath.first(document, "//test[@name='family']/string").text).to eq("David")
+      expect(REXML::XPath.first(document, "//edit[@name='family']/string").text).to eq("Verdana")
+    end
+    expect(File.exist?(faces)).to be(false)
     expect(ENV.fetch("FONTCONFIG_FILE", nil)).to eq(previous)
   end
 
@@ -94,6 +104,36 @@ RSpec.describe FontQualification do
 
   it "exercises public Ruby vectors through parsed cmaps, preserving RTL and missing glyph truncation" do
     expect(qualifier.ruby_vectors.map { |vector| vector.fetch("output") }).to eq(["אבגד", "“ƒΩ≈", "", "", ","])
+  end
+
+  it "renders glyph-index bytes identically for file parity and calibration using the exported contract" do
+    previous = ENV.fetch("EMFSVG_FONT_CONTRACT", nil)
+    contract_path = File.join(@directory, "contract.json")
+    File.write(contract_path, JSON.generate(@contract))
+    ENV["EMFSVG_FONT_CONTRACT"] = contract_path
+    provider = described_class.for_corpus.font_provider
+    svg = '<svg xmlns="http://www.w3.org/2000/svg" width="50" height="50">' \
+          '<text x="1" y="20" font-family="Arial" font-size="12">abcd</text></svg>'
+    model = Emf.parse(Emfsvg.from_svg(svg))
+    record = model.records.map(&:wire).grep(Emf::Emr::Binary::Records::ExtTextOutW).first
+    record.f_options = Emfsvg::GlyphIndexMapper::ETO_GLYPH_INDEX
+    record.trailing = [672, 673, 674, 675].pack("v*") + record.trailing.to_s.byteslice(8..)
+    bytes = Emf.serialize(model)
+    path = File.join(@directory, "glyphs.emf")
+    File.binwrite(path, bytes)
+    rendered = Emfsvg.from_file(path, font_provider: provider)
+    expect(rendered).to include("<![CDATA[אבגד]]>")
+    expect(Emfsvg::ResourceCalibration::ConversionChild.convert(bytes))
+      .to include("svg" => rendered, "warnings" => [], "exception" => nil)
+  ensure
+    ENV["EMFSVG_FONT_CONTRACT"] = previous
+  end
+
+  it "rejects a changed corpus font before rendering" do
+    path = File.join(@directory, "contract.json")
+    File.write(path, JSON.generate(@contract))
+    File.binwrite(@contract.fetch("fonts").fetch("verdana_regular").fetch("path"), "changed")
+    expect { described_class.for_corpus(path).font_provider }.to raise_error(/File checksum mismatch/)
   end
 
   it "rejects inventory contamination before attesting provider choices" do
