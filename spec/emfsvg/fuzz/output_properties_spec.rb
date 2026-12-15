@@ -110,6 +110,22 @@ RSpec.describe "Bounded SVG output properties" do
     end
   end
 
+  it "rejects the non-finite coordinate in image1.emf (seed=1 offset=74596 byte=00)" do
+    bytes = Emfsvg::SpecSupport::FixturePath.read_fixture("image1.emf")
+    bytes.setbyte(74_596, 0)
+    outcome = bounded_outcome("seed=1 offset=74596 byte=00") { Emfsvg.from_bytes(bytes) }
+    expect(outcome).to be_a(Emfsvg::RenderError)
+    expect(outcome.message).to include("finite")
+  end
+
+  [Float::INFINITY, -Float::INFINITY, Float::NAN].each do |value|
+    it "rejects non-finite #{value} before appending SVG number text" do
+      buffer = +"M "
+      expect { Emfsvg::FormatHelpers.append(buffer, value) }.to raise_error(Emfsvg::RenderError, /finite/)
+      expect(buffer).to eq("M ")
+    end
+  end
+
   it "rejects the existing zero-span header regression within the allocation budget" do
     bytes = Emfsvg::SpecSupport::FixturePath.read_fixture("image1.emf")
     bytes[8, 16] = [0, 0, 0, 100].pack("l<4")
