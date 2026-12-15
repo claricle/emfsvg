@@ -1,0 +1,127 @@
+# frozen_string_literal: true
+
+require "spec_helper"
+require "digest"
+require "fontisan"
+require "open3"
+require "emfsvg/visitors"
+
+RSpec.describe Emfsvg::GlyphIndexMapper do
+  include Emfsvg::SpecSupport::FontQualificationFixture
+
+  let(:font_bytes) { @font_bytes }
+  let(:provider) { double("font provider") }
+  let(:mapper) { described_class.new(font_provider: provider) }
+  let(:font_options) { { font_family: "Pinned Test", weight: 400, italic: 0, charset: 0 } }
+
+  around do |example|
+    Dir.mktmpdir("glyph-index-font") do |directory|
+      # Synthetic SFNT with a format-12 cmap; no third-party font bytes.
+      font = qualification_font(File.join(directory, "pinned.ttf"),
+                                { 3 => 0x0041, 9 => 0x05D0, 10 => 0x05D1, 20 => 0x1F600 })
+      @font_bytes = File.binread(font.fetch("path"))
+      previous_path = ENV.fetch("PATH", nil)
+      begin
+        ENV["PATH"] = ""
+        example.run
+      ensure
+        ENV["PATH"] = previous_path
+      end
+    end
+  end
+
+  before do
+    allow(provider).to receive(:call).with("Pinned Test").and_return(font_bytes)
+    expect(Open3).not_to receive(:capture2)
+    expect(Open3).not_to receive(:capture3)
+    expect(Process).not_to receive(:spawn)
+    expect(Kernel).not_to receive(:system)
+    expect(mapper).not_to receive(:system)
+    expect(mapper).not_to receive(:`)
+  end
+
+  it "maps the pinned cmap bytes without fc-match on PATH" do
+    expect(ENV.fetch("PATH")).to eq("")
+    expect(Digest::SHA256.hexdigest(font_bytes))
+      .to eq("03950761f9a8dc3501631e5e8af470a2f79a5a30218a49dac61e8a811a8b3239")
+    expect(mapper.map([3, 9, 20], **font_options)).to eq("Aא😀")
+  end
+
+  it "reuses the parsed cmap for repeated runs of the same font" do
+    expect(provider).to receive(:call).with("Pinned Test").once.and_return(font_bytes)
+    2.times { expect(mapper.map([3], **font_options)).to eq("A") }
+  end
+
+  it "keeps maps isolated between providers" do
+    other = described_class.new(font_provider: ->(_family) {})
+    expect(mapper.map([3], **font_options)).to eq("A")
+    expect(other.map([3], **font_options)).to be_nil
+  end
+
+  [177, 178].each do |charset|
+    it "reverses mapped characters for charset #{charset} before truncating at an unmapped glyph" do
+      expect(mapper.map([10, 9], **font_options, charset: charset)).to eq("אב")
+      expect(mapper.map([10, 9, 999], **font_options, charset: charset)).to eq("")
+    end
+  end
+
+  it "truncates LTR text at the first unmapped glyph" do
+    expect(mapper.map([3, 999, 9], **font_options)).to eq("A")
+  end
+
+  context "without a provider" do
+    let(:mapper) { described_class.new }
+
+    it "warns once per cached font and returns nil without launching a subprocess" do
+      expect do
+        2.times { expect(mapper.map([3], **font_options)).to be_nil }
+      end.to output("emfsvg: cannot map glyph indices for \"Pinned Test\": no font provider\n").to_stderr
+    end
+  end
+
+  [nil, "invalid font bytes"].each do |bytes|
+    it "returns nil when the provider returns #{bytes.inspect}" do
+      allow(provider).to receive(:call).and_return(bytes)
+      expect(mapper.map([3], **font_options)).to be_nil
+    end
+  end
+
+  it "caches a provider failure without falling back to host fonts" do
+    expect(provider).to receive(:call).once.and_raise(IOError, "font unavailable")
+    2.times { expect(mapper.map([3], **font_options)).to be_nil }
+  end
+
+  describe "ETO_GLYPH_INDEX rendering" do
+    let(:builder) { Emfsvg::SvgBuilder.new }
+    let(:dc) { Emfsvg::DeviceContext.new }
+    let(:visitor_options) { { font_provider: provider } }
+    let(:visitor) do
+      Emfsvg::Visitors::EmrVisitor.new(
+        builder, dc, Emfsvg::ObjectTable.new, Emfsvg::TransformStack.new,
+        nil, false, Emfsvg::Options.new, **visitor_options
+      )
+    end
+    let(:wire) do
+      point = Struct.new(:x, :y).new(0, 0)
+      Struct.new(:off_string, :n_chars, :f_options, :to_binary_s, :ptl_reference)
+            .new(2, 3, described_class::ETO_GLYPH_INDEX, "\0\0#{[3, 9, 20].pack('v*')}", point)
+    end
+
+    before { dc.font = Emfsvg::Font.new(face_name: "Pinned Test", height: 12, weight: 400, italic: 0, charset: 0) }
+
+    it "renders the provider's codepoints from glyph-index text" do
+      expect { visitor.visit_ext_text_out_w(wire) }.not_to output.to_stderr
+      expect(builder.to_s).to include("<![CDATA[Aא😀]]>")
+    end
+
+    context "without a provider" do
+      let(:visitor_options) { {} }
+
+      it "warns and emits empty text instead of treating glyph IDs as Unicode" do
+        expect { visitor.visit_ext_text_out_w(wire) }
+          .to output("emfsvg: cannot map glyph indices for \"Pinned Test\": no font provider\n").to_stderr
+        expect(builder.to_s).to include("<![CDATA[]]>")
+      end
+    end
+  end
+end

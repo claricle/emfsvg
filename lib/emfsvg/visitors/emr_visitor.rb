@@ -137,7 +137,7 @@ module Emfsvg
       end
 
       def initialize(builder, dc, object_table, transform_stack, bounds, fix_y, options,
-                     frame: Frame.new, path_actions: {}, path_transforms: {})
+                     frame: Frame.new, path_actions: {}, path_transforms: {}, font_provider: nil)
         @builder = builder
         @dc = dc
         @object_table = object_table
@@ -164,7 +164,7 @@ module Emfsvg
         # libemf2svg's image_library_find/image_library_add.
         @image_library = {}
         @next_image_id = 1
-        @glyph_mapper = GlyphIndexMapper.new
+        @glyph_mapper = GlyphIndexMapper.new(font_provider: font_provider)
       end
 
       attr_reader :current_x, :current_y, :open_groups
@@ -883,9 +883,8 @@ module Emfsvg
         end
       end
 
-      # Decode glyph-index text via fontconfig + fontisan reverse cmap.
-      # Mirrors libemf2svg's fontindex_to_utf8: find font file, build
-      # reverse cmap, map each glyph ID to Unicode, reverse for RTL.
+      # Decode glyph-index text via the supplied font's reverse cmap:
+      # map each glyph ID to Unicode, then reverse for RTL.
       def decode_glyph_indices(string_bytes, n_chars)
         glyph_ids = string_bytes.unpack("v*").first(n_chars)
         font = @dc.font
