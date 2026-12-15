@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "spec_helper"
+require "English"
 require "rexml/document"
 require "timeout"
 
@@ -60,6 +61,23 @@ RSpec.describe "Bounded SVG output properties" do
       label = "seed=#{seed} case=#{index} kind=#{kind} namespace=#{namespace.inspect} text=#{text.inspect}"
       aggregate_failures(label) { expect_text(bytes, text, namespace: namespace, label: label) }
     end
+  end
+
+  it "recovers the exact suffix after a lone UTF-16 surrogate within the conversion limits" do
+    iterations.times do |index|
+      bytes, expected, kind, namespace = inputs.next_damaged_text
+      label = "seed=#{seed} case=#{index} kind=#{kind} namespace=#{namespace.inspect}"
+      expect_text(bytes, expected, namespace: namespace, label: label)
+    ensure
+      warn "#{label} bytes_hex=#{bytes.unpack1('H*')}" if $ERROR_INFO && bytes
+    end
+  end
+
+  it "rejects a fixture truncated inside its record header within the conversion limits" do
+    bytes = Emfsvg::SpecSupport::FixturePath.read_fixture("image1.emf").byteslice(0, 7)
+    label = "image1.emf truncated header bytes_hex=#{bytes.unpack1('H*')}"
+    outcome = bounded_outcome(label) { Emfsvg.from_bytes(bytes) }
+    expect(outcome).to be_a(Emfsvg::ParseError), label
   end
 
   %i[ext_text small_text].product([nil, "svg"]).each do |kind, namespace|

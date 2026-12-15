@@ -2,8 +2,8 @@
 
 module Emfsvg
   module SpecSupport
-    # Generates small, valid text records using the committed EMF header.
-    # This is output-property coverage, not arbitrary binary mutation.
+    # Text records using the committed EMF header and the recovery cases
+    # from invalid_text_encoding_spec.
     class OutputInputs
       TOKENS = ["a", "Z", "0", " ", "<", ">", "&", '"', "'", "]]>", "é", "😀"].freeze
 
@@ -13,11 +13,20 @@ module Emfsvg
         @header = fixture.byteslice(0, fixture.unpack1("@4V"))
       end
 
-      def next_case
-        text = Array.new(@random.rand(1..64)) { TOKENS.fetch(@random.rand(TOKENS.length)) }.join
+      def next_case(prefix: "")
+        text = prefix + Array.new(@random.rand(1..64)) { TOKENS.fetch(@random.rand(TOKENS.length)) }.join
         kind = @random.rand(2).zero? ? :ext_text : :small_text
         namespace = @random.rand(2).zero? ? nil : "svg"
         [build(text, kind: kind), text, kind, namespace]
+      end
+
+      def next_damaged_text
+        bytes, text, kind, namespace = next_case(prefix: "?")
+        # Replace just the leading code unit. The suffix always starts at a
+        # character boundary, so it cannot complete a surrogate pair here.
+        offset = @header.bytesize + (kind == :small_text ? 36 : 76)
+        bytes[offset, 2] = [@random.rand(2).zero? ? 0xDF54 : 0xD800].pack("v")
+        [bytes, text, kind, namespace]
       end
 
       def build(text, kind:)

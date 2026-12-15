@@ -1,4 +1,4 @@
-name: SVG output properties
+name: SVG output and malformed EMF regressions
 
 on:
   schedule:
@@ -33,9 +33,8 @@ jobs:
         with:
           ruby-version: '3.4'
           bundler-cache: true
-      # Valid-input properties and fixed regressions; no arbitrary byte mutation.
       # Bound the complete process as well as each example's allocation growth.
-      - name: Check output properties and resource guards
+      - name: Check seeded text recovery, SVG output and resource guards
         shell: bash
         run: |
           ulimit -v 2097152
