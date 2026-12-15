@@ -174,6 +174,15 @@ RSpec.describe Emfsvg::Runtime do
         expect(same_render_output?(native_output, Emfsvg.from_bytes(emf_bytes).b)).to be(true)
       end
 
+      it "names the unsupported font provider before dispatching to native" do
+        with_missing_native_library
+        with_runtime_mode("native")
+        provider = ->(_family) { raise "unexpected font lookup" }
+
+        expect { described_class.from_bytes(emf_bytes, font_provider: provider) }
+          .to raise_error(ArgumentError, /non-default .*font_provider/)
+      end
+
       it "refuses non-default options naming the ABI rule" do
         skip_unless_native_built
         with_native_library(built_library)
