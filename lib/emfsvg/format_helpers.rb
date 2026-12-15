@@ -35,7 +35,7 @@ module Emfsvg
       # Fast path: when the scaled value is clearly away from a rounding
       # tie, double rounding error (< 1e-7 below 1e9) cannot change which
       # way it rounds, so plain integer rounding matches the exact
-      # half-even result. Ties, zero, NaN and huge values take the exact path.
+      # half-even result. Ties, zero and huge values take the exact path.
       if f != 0.0 && scaled < 1e9
         floor = scaled.floor
         frac = scaled - floor
@@ -53,6 +53,8 @@ module Emfsvg
     end
 
     def fmt_via_decimal(value)
+      raise RenderError, "SVG number must be finite" unless value.finite?
+
       bd = BigDecimal(format("%.20f", value))
       format("%.4f", bd.round(4, half: :even).to_f)
     end
