@@ -137,7 +137,7 @@ module Emfsvg
       end
 
       def initialize(builder, dc, object_table, transform_stack, bounds, fix_y, options,
-                     frame: Frame.new, path_actions: {}, path_transforms: {}, font_provider: nil)
+                     frame: Frame.new, path_actions: {}, path_transforms: {})
         @builder = builder
         @dc = dc
         @object_table = object_table
@@ -164,7 +164,7 @@ module Emfsvg
         # libemf2svg's image_library_find/image_library_add.
         @image_library = {}
         @next_image_id = 1
-        @glyph_mapper = GlyphIndexMapper.new(font_provider: font_provider)
+        @glyph_mapper = GlyphIndexMapper.new(font_provider: @options.font_provider)
       end
 
       attr_reader :current_x, :current_y, :open_groups

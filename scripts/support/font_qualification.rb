@@ -126,7 +126,9 @@ class FontQualification
   end
 
   def ruby_vectors
-    mapper = Emfsvg::GlyphIndexMapper.new
+    roles = { "Arial" => "arial_regular", "David" => "verdana_regular" }
+    fonts = roles.transform_values { |role| File.binread(@fonts.fetch(role).fetch("path")) }
+    mapper = Emfsvg::GlyphIndexMapper.new(font_provider: fonts.method(:fetch))
     VECTORS.map do |family, gids, expected|
       actual = mapper.map(gids, font_family: family, weight: 400, italic: 0, charset: 177)
       raise "Ruby vector differs for #{family} #{gids}: #{actual.inspect}" unless actual == expected

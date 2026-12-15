@@ -98,7 +98,7 @@ RSpec.describe Emfsvg::GlyphIndexMapper do
     let(:visitor) do
       Emfsvg::Visitors::EmrVisitor.new(
         builder, dc, Emfsvg::ObjectTable.new, Emfsvg::TransformStack.new,
-        nil, false, Emfsvg::Options.new, **visitor_options
+        nil, false, Emfsvg::Options.new(**visitor_options)
       )
     end
     let(:wire) do
@@ -112,6 +112,20 @@ RSpec.describe Emfsvg::GlyphIndexMapper do
     it "renders the provider's codepoints from glyph-index text" do
       expect { visitor.visit_ext_text_out_w(wire) }.not_to output.to_stderr
       expect(builder.to_s).to include("<![CDATA[Aא😀]]>")
+    end
+
+    it "passes the provider through the public rendering options" do
+      svg = <<~SVG
+        <svg xmlns="http://www.w3.org/2000/svg" width="100" height="50">
+          <text x="1" y="20" font-family="Pinned Test" font-size="12">abc</text>
+        </svg>
+      SVG
+      metafile = Emf.parse(Emfsvg.from_svg(svg))
+      record = metafile.records.map(&:wire).grep(Emf::Emr::Binary::Records::ExtTextOutW).first
+      record.f_options = described_class::ETO_GLYPH_INDEX
+      record.trailing = [3, 9, 20].pack("v*") + record.trailing.to_s.byteslice(6..)
+
+      expect(Emfsvg.to_svg(metafile, font_provider: provider)).to include("<![CDATA[Aא😀]]>")
     end
 
     context "without a provider" do

@@ -89,12 +89,6 @@ RSpec.describe FontQualification do
   end
 
   it "exercises public Ruby vectors through parsed cmaps, preserving RTL and missing glyph truncation" do
-    mapper = Emfsvg::GlyphIndexMapper.new
-    allow(Emfsvg::GlyphIndexMapper).to receive(:new).and_return(mapper)
-    allow(mapper).to receive(:find_font_path) do |family, _weight, _italic|
-      role = family == "Arial" ? "arial_regular" : "verdana_regular"
-      @contract.fetch("fonts").fetch(role).fetch("path")
-    end
     expect(qualifier.ruby_vectors.map { |vector| vector.fetch("output") }).to eq(["אבגד", "“ƒΩ≈", "", "", ","])
   end
 
