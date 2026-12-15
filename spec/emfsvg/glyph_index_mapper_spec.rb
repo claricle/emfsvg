@@ -57,6 +57,24 @@ RSpec.describe Emfsvg::GlyphIndexMapper do
     expect(requests).to eq(["Pinned Test"])
   end
 
+  [%w[Arial arial], %w[arial Arial]].each do |order|
+    it "keeps case-sensitive provider hits and misses separate with #{order.first} first" do
+      fonts = { "Arial" => font_bytes }
+      lookup = lambda do |family|
+        requests << family
+        fonts.fetch(family)
+      end
+      case_sensitive = described_class.new(font_provider: lookup)
+      2.times do
+        results = order.to_h do |family|
+          [family, case_sensitive.map([3], **font_options, font_family: family)]
+        end
+        expect(results).to eq("Arial" => "A", "arial" => nil)
+      end
+      expect(requests).to eq(order)
+    end
+  end
+
   it "keeps maps isolated between providers" do
     other = described_class.new(font_provider: ->(_family) {})
     expect(mapper.map([3], **font_options)).to eq("A")

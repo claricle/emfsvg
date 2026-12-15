@@ -49,7 +49,8 @@ module Emfsvg
     private
 
     def build_reverse_map(font_family, weight, italic)
-      key = [font_family&.downcase, weight, italic]
+      # Providers can distinguish spellings, including on a cached miss.
+      key = [font_family&.dup, weight, italic]
       return @cache[key] if @cache.key?(key)
 
       unless @font_provider
