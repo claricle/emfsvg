@@ -124,6 +124,31 @@ RSpec.describe Emfsvg::Runtime do
     end
     let(:emf_bytes) { File.binread(emf_path) }
 
+    %w[auto ruby].each do |mode|
+      it "passes the font provider through the Ruby renderer in #{mode} mode" do
+        with_missing_native_library
+        with_runtime_mode(mode)
+        qualified = FontQualification.for_corpus.font_provider
+        requests = []
+        provider = lambda do |family|
+          requests << family
+          qualified.call(family)
+        end
+        corpus = Emfsvg::SpecSupport::ParityCorpus.new
+        names = %w[test-183.emf test-185.emf]
+        paths = corpus.source_paths.select { |path| names.include?(File.basename(path)) }
+        expect(paths.size).to eq(2)
+
+        paths.each do |path|
+          golden = File.join(__dir__, "../fixtures/golden", "#{File.basename(path, '.emf')}.svg")
+          expect do
+            expect(described_class.from_bytes(File.binread(path), font_provider: provider)).to eq(File.read(golden))
+          end.not_to output.to_stderr
+        end
+        expect(requests).to include("Arial", "David")
+      end
+    end
+
     describe "in auto mode" do
       it "answers from the Ruby lane when the library is missing" do
         with_missing_native_library
@@ -172,15 +197,6 @@ RSpec.describe Emfsvg::Runtime do
         native_output = described_class.from_bytes(emf_bytes).b
 
         expect(same_render_output?(native_output, Emfsvg.from_bytes(emf_bytes).b)).to be(true)
-      end
-
-      it "names the unsupported font provider before dispatching to native" do
-        with_missing_native_library
-        with_runtime_mode("native")
-        provider = ->(_family) { raise "unexpected font lookup" }
-
-        expect { described_class.from_bytes(emf_bytes, font_provider: provider) }
-          .to raise_error(ArgumentError, /non-default .*font_provider/)
       end
 
       it "refuses non-default options naming the ABI rule" do

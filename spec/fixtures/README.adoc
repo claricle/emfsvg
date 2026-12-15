@@ -46,36 +46,6 @@ missing or unexpected file, changed bytes, incorrect counts, and inventory
 digest drift. No empty corpus is accepted. All 229 inputs and 416 outputs
 are checked before comparison collection.
 
-=== Local check runners
-
-Golden and compatibility specs also require `EMFSVG_FONT_CONTRACT` at load
-time. Prepare and verify the four explicit fonts using
-`scripts/support/font_qualification.md`; a corpus checkout alone is not enough.
-The CI workflows export both variables after provisioning. Local check runners
-must receive them too, including when they invoke RSpec in a fresh shell.
-
-To persist this setup for one checkout, create `tmp/parity_environment.rb`
-with your absolute paths:
-
-[source,ruby]
-----
-ENV["EMF_FIXTURE_ROOT"] ||= "/absolute/path/to/pinned-corpus"
-ENV["EMFSVG_FONT_CONTRACT"] ||= "/absolute/path/to/verified-contract.json"
-----
-
-Add this option to `.rspec-local` (both files are ignored by Git):
-
-[source]
-----
---require ./tmp/parity_environment.rb
-----
-
-RSpec loads these local defaults for direct runs, Rake and check runners.
-Explicit environment values take precedence. The usual corpus, file and cmap
-checksum checks still run; this setup does not skip examples or provision
-fonts during spec loading. Keep font files and contracts outside committed
-fixtures.
-
 == Provenance readiness
 
 The manifest deliberately distinguishes verified inventory integrity from
