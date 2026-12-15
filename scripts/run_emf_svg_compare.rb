@@ -8,7 +8,8 @@
 # Usage:
 #   bundle exec ruby scripts/run_emf_svg_compare.rb [limit] [tolerance]
 #
-# Requires explicit EMF_FIXTURE_ROOT, EMF2SVG_REF_PATH and EMF2SVG_REF_LIB_DIR.
+# Requires explicit EMF_FIXTURE_ROOT, EMF2SVG_REF_PATH, EMF2SVG_REF_LIB_DIR
+# and EMFSVG_FONT_CONTRACT.
 # See spec/fixtures/README.adoc for the pinned corpus and reference setup.
 
 $LOAD_PATH.unshift(File.expand_path("../lib", __dir__))
@@ -61,7 +62,7 @@ fail_categories = Hash.new(0)
 
 fixtures.each do |emf_path|
   emfsvg_svg = begin
-    Emfsvg.from_file(emf_path)
+    Emfsvg::Compat.generate_emfsvg(emf_path)
   rescue StandardError => e
     errors += 1
     fail_categories["emfsvg-error: #{e.class}"] += 1

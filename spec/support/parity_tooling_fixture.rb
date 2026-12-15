@@ -6,6 +6,7 @@ module Emfsvg
   module SpecSupport
     module ParityToolingFixture
       include ParityInventoryFixture
+      include FontQualificationFixture
 
       def with_parity_tooling
         with_parity_inventory do |root, project, manifest_path, data|
@@ -18,15 +19,22 @@ module Emfsvg
           reference = File.join(project, "reference#{extension}")
           File.write(reference, reference_wrapper(windows))
           File.chmod(0o755, reference) unless windows
+          font_contract = File.join(project, "fonts.json")
+          File.write(font_contract, JSON.generate(qualification_contract(project)))
           environment = { "EMF_FIXTURE_ROOT" => root, "EMF2SVG_REF_PATH" => reference,
-                          "EMF2SVG_REF_LIB_DIR" => project, "TOOLING_CONVERSIONS" => marker }
+                          "EMF2SVG_REF_LIB_DIR" => project, "TOOLING_CONVERSIONS" => marker,
+                          "EMFSVG_FONT_CONTRACT" => font_contract }
           yield root, project, data, environment, probe, marker
         end
       end
 
       def install_parity_tooling(project, manifest_path)
-        FileUtils.mkdir_p(File.join(project, "scripts"))
+        FileUtils.mkdir_p(File.join(project, "scripts/support"))
+        FileUtils.mkdir_p(File.join(project, "lib/emfsvg"))
         FileUtils.mkdir_p(File.join(project, "spec/support"))
+        %w[scripts/support/font_qualification.rb lib/emfsvg/glyph_index_mapper.rb].each do |path|
+          FileUtils.cp(File.join(ParityCorpus::PROJECT_ROOT, path), File.join(project, path))
+        end
         %w[run_compat_check.rb run_round_trip.rb run_emf_svg_compare.rb].each do |script|
           FileUtils.cp(File.join(ParityCorpus::PROJECT_ROOT, "scripts", script), File.join(project, "scripts", script))
         end

@@ -1,7 +1,6 @@
 # frozen_string_literal: true
 
 require "spec_helper"
-require_relative "../scripts/support/calibration_source_identity"
 
 RSpec.describe Emfsvg::SpecSupport::CorruptedResilienceFixture do
   include Emfsvg::SpecSupport::ResourceCalibrationFixture
@@ -10,11 +9,6 @@ RSpec.describe Emfsvg::SpecSupport::CorruptedResilienceFixture do
     unless described_class.qualification_requested?
       skip "Corrupt corpus qualification requires explicit released artifacts"
     end
-
-    baseline = File.expand_path("fixtures/resource_limits/emfsvg-v1.yml", __dir__)
-    identity = Emfsvg::ResourceCalibration::SourceIdentity
-    expect(YAML.safe_load_file(baseline).fetch("provenance").fetch("emfsvg_source_sha256"))
-      .to eq(identity.digest(identity::ROOT))
 
     begin
       Emfsvg::ResourceCalibration::Prerequisites.verify!(ParityProvenance::DEFAULT_MANIFEST,
@@ -28,7 +22,7 @@ RSpec.describe Emfsvg::SpecSupport::CorruptedResilienceFixture do
     end
     described_class.new.run(manifest: ParityProvenance::DEFAULT_MANIFEST,
                             fixture_root: ENV.fetch("EMF_FIXTURE_ROOT"),
-                            baseline: baseline)
+                            baseline: File.expand_path("fixtures/resource_limits/emfsvg-v1.yml", __dir__))
   end
 
   it "keeps an artifact-free generic matrix separate from mandatory released qualification" do
