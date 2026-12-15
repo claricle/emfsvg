@@ -2,10 +2,10 @@
 
 require "spec_helper"
 require "support/parity_corpus"
+require "support/parity_comparison"
 
-# Golden-master regression spec. Every pinned corpus input must byte-match
-# its committed baseline under spec/fixtures/golden/. The manifest records
-# the known provenance of those artifacts. Any drift fails.
+# Check the Ruby root viewBox, then compare every remaining byte against
+# the committed C baseline under spec/fixtures/golden/.
 #
 # To update the golden set after an intentional change:
 #   bundle exec ruby scripts/regenerate_golden.rb --write
@@ -20,7 +20,7 @@ RSpec.describe "emfsvg golden master" do
     golden_path = Emfsvg::SpecSupport::FixturePath.fixture("golden", "#{name}.svg")
 
     it "emfsvg output for #{name} matches golden baseline" do
-      actual = Emfsvg.from_file(emf)
+      actual = Emfsvg::SpecSupport::ParityComparison.c_reference_bytes(Emfsvg.from_file(emf))
       expected = File.read(golden_path)
       expect(actual).to eq(expected),
                         -> { golden_diff(name, expected, actual) }

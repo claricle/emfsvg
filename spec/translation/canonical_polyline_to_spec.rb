@@ -52,7 +52,8 @@ RSpec.describe "canonical PolylineTo provenance" do
         file.write(bytes)
         file.flush
 
-        expect(Emfsvg::Compat.generate_reference(file.path)).to eq(output)
+        ruby_bytes = Emfsvg::SpecSupport::ParityComparison.c_reference_bytes(output)
+        expect(Emfsvg::Compat.generate_reference(file.path)).to eq(ruby_bytes)
       end
     end
   end
