@@ -17,6 +17,7 @@
 /doc/
 /rdoc/
 /.rspec_status
+/.rspec-local
 /Gemfile.lock
 /Gemfile.local
 /.idea/
