@@ -112,6 +112,25 @@ jobs:
               file.puts "FONTCONFIG_PATH=#{options.fetch("output_directory")}"
             end
           ' 2>&1 | tee "$EVIDENCE/fonts.log"
+      # The runtime-switch specs (spec/emfsvg/runtime_spec.rb) skip unless the
+      # pinned eikogram-ffi cdylib is present, and the acceptance requires zero
+      # skips, so the native lane's pinned build happens here too.
+      - name: Check out the pinned vectory-rs workspace
+        uses: actions/checkout@v4
+        with:
+          repository: claricle/vectory
+          ref: a09e62721a7b9875f30d8a3eb4e98f5d326b2d34
+          path: vectory-rs-pinned
+
+      - name: Install Rust
+        run: rustup toolchain install stable --profile minimal
+
+      - name: Build the pinned eikogram-ffi cdylib
+        run: cargo build --release --locked -p eikogram-ffi
+        working-directory: vectory-rs-pinned/vectory-rs
+
+      - name: Export the native engine library for the runtime specs
+        run: echo "EMFSVG_NATIVE_LIB=${{ github.workspace }}/vectory-rs-pinned/vectory-rs/target/release/libeikogram_ffi.so" >> "$GITHUB_ENV"
       - name: Verify public contracts and collect bounded Linux observations
         shell: bash
         run: |
