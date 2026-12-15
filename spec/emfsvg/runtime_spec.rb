@@ -124,6 +124,52 @@ RSpec.describe Emfsvg::Runtime do
     end
     let(:emf_bytes) { File.binread(emf_path) }
 
+    it "names the rejected font provider before loading the native engine" do
+      with_missing_native_library
+      with_runtime_mode("native")
+      provider = ->(_family) {}
+
+      expect { described_class.from_bytes(emf_bytes, font_provider: provider) }
+        .to raise_error(ArgumentError, /non-default #{Regexp.escape({ font_provider: provider }.inspect)}/)
+    end
+
+    %w[auto native].each do |mode|
+      it "names the rejected font provider with a loadable engine in #{mode} mode" do
+        skip_unless_native_built
+        with_native_library(built_library)
+        with_runtime_mode(mode)
+        provider = ->(_family) {}
+
+        expect { described_class.from_bytes(emf_bytes, font_provider: provider) }
+          .to raise_error(ArgumentError, /non-default #{Regexp.escape({ font_provider: provider }.inspect)}/)
+      end
+    end
+
+    %w[auto ruby].each do |mode|
+      it "passes the font provider through the Ruby renderer in #{mode} mode" do
+        with_missing_native_library
+        with_runtime_mode(mode)
+        qualified = FontQualification.for_corpus.font_provider
+        requests = []
+        provider = lambda do |family|
+          requests << family
+          qualified.call(family)
+        end
+        corpus = Emfsvg::SpecSupport::ParityCorpus.new
+        names = %w[test-183.emf test-185.emf]
+        paths = corpus.source_paths.select { |path| names.include?(File.basename(path)) }
+        expect(paths.size).to eq(2)
+
+        paths.each do |path|
+          golden = File.join(__dir__, "../fixtures/golden", "#{File.basename(path, '.emf')}.svg")
+          expect do
+            expect(described_class.from_bytes(File.binread(path), font_provider: provider)).to eq(File.read(golden))
+          end.not_to output.to_stderr
+        end
+        expect(requests).to include("Arial", "David")
+      end
+    end
+
     describe "in auto mode" do
       it "answers from the Ruby lane when the library is missing" do
         with_missing_native_library

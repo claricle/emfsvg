@@ -87,8 +87,7 @@ jobs:
             abort "Font provisioning failed" unless system(RbConfig.ruby, "scripts/provision_qualification_fonts.rb", path)
             abort "Font qualification failed" unless system(RbConfig.ruby, "scripts/qualify_fonts.rb", options.fetch("contract_path"), "--ruby-only")
             File.open(ENV.fetch("GITHUB_ENV"), "a") do |file|
-              file.puts "FONTCONFIG_FILE=#{File.join(options.fetch("output_directory"), "fonts.conf")}"
-              file.puts "FONTCONFIG_PATH=#{options.fetch("output_directory")}"
+              file.puts "EMFSVG_FONT_CONTRACT=#{options.fetch("contract_path")}"
             end
           '
       - name: Qualify corrupt outcomes and bounded Linux samples

@@ -1,12 +1,9 @@
 # frozen_string_literal: true
 
-require "open3"
-
 module Emfsvg
-  # Maps glyph indices to Unicode codepoints using the system font's
-  # cmap table. Mirrors libemf2svg's fontindex_to_utf8 which uses
-  # fontconfig + freetype. We use `fc-match` to find the font file
-  # and fontisan to parse the cmap.
+  # Maps glyph indices to Unicode codepoints using an explicit font
+  # provider's cmap table. The provider responds to call(family) with
+  # font bytes, which fontisan parses; no host font lookup is performed.
   #
   # The reverse cmap is cached per (font_family, weight, italic) triple
   # since parsing the cmap is expensive and the same font is typically
@@ -18,7 +15,8 @@ module Emfsvg
     HEBREW_CHARSET = 177
     ARABIC_CHARSET = 178
 
-    def initialize
+    def initialize(font_provider: nil)
+      @font_provider = font_provider
       @cache = {}
     end
 
@@ -51,36 +49,30 @@ module Emfsvg
     private
 
     def build_reverse_map(font_family, weight, italic)
-      key = [font_family&.downcase, weight, italic]
+      # Providers can distinguish spellings, including on a cached miss.
+      key = [font_family&.dup, weight, italic]
       return @cache[key] if @cache.key?(key)
 
-      path = find_font_path(font_family, weight, italic)
-      return @cache[key] = nil unless path && File.exist?(path)
+      unless @font_provider
+        warn "emfsvg: cannot map glyph indices for #{font_family.inspect}: no font provider"
+        return @cache[key] = nil
+      end
+      return @cache[key] = nil if font_family.nil? || font_family.empty?
 
       begin
-        reverse_map = parse_cmap_reverse(path)
+        bytes = @font_provider.call(font_family)
+        reverse_map = bytes && parse_cmap_reverse(bytes)
         @cache[key] = reverse_map
       rescue StandardError
         @cache[key] = nil
       end
     end
 
-    def find_font_path(font_family, _weight, _italic)
-      return nil if font_family.nil? || font_family.empty?
-
-      # Build fontconfig pattern matching libemf2svg's get_fontpath.
-      pattern = font_family.dup
-      # fc-match's own template syntax; %% keeps the literal percent sign.
-      stdout, = Open3.capture2("fc-match", "-f", format("%%{file}\\n"), pattern)
-      path = stdout.strip
-      path.empty? ? nil : path
-    end
-
-    # Parse a font file's cmap table and build a reverse map
+    # Parse a font's cmap table from bytes and build a reverse map
     # {glyph_id => codepoint}. Uses fontisan's Cmap parser.
-    def parse_cmap_reverse(font_path)
+    def parse_cmap_reverse(bytes)
       require "fontisan"
-      bytes = File.binread(font_path)
+      bytes = bytes.b
       num_tables = bytes[4, 2].unpack1("n").to_i
       cmap_offset = cmap_length = nil
       (0...num_tables).each do |i|

@@ -7,7 +7,8 @@
 #   bundle exec ruby scripts/run_compat_check.rb [fixtures_glob]
 #
 # An optional glob filters the verified pinned source inventory.
-# Requires explicit EMF_FIXTURE_ROOT, EMF2SVG_REF_PATH and EMF2SVG_REF_LIB_DIR.
+# Requires explicit EMF_FIXTURE_ROOT, EMF2SVG_REF_PATH, EMF2SVG_REF_LIB_DIR
+# and EMFSVG_FONT_CONTRACT.
 # See spec/fixtures/README.adoc for setup.
 
 $LOAD_PATH.unshift(File.expand_path("../lib", __dir__))

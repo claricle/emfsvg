@@ -16,6 +16,7 @@
 require "open3"
 require "tmpdir"
 require "rexml/document"
+require_relative "../../scripts/support/font_qualification"
 
 module Emfsvg
   module Compat
@@ -67,9 +68,11 @@ module Emfsvg
       raise ConversionError, "C reference could not convert #{emf_path}: #{e.message}"
     end
 
-    # Generate emfsvg output. Requires the emfsvg gem to be loaded.
+    # Generate emfsvg output using EMFSVG_FONT_CONTRACT unless a provider
+    # is explicitly supplied. Requires the emfsvg gem to be loaded.
     def generate_emfsvg(emf_path, options = {})
-      Emfsvg.from_file(emf_path, **options)
+      font_provider = options.fetch(:font_provider) { FontQualification.for_corpus.font_provider }
+      Emfsvg.from_file(emf_path, **options, font_provider: font_provider)
     end
 
     # Normalise an SVG document for structural comparison:
