@@ -27,6 +27,18 @@ module Emfsvg
       self
     end
 
+    # Compatibility exception: libemf2svg writes literal ]]> inside CDATA.
+    # Split only that delimiter so the XML remains valid and the text survives.
+    def cdata(content)
+      additional_bytes = content.bytesize + 12 # Opening and closing delimiters.
+      check_budget(additional_bytes)
+      # A block scan counts delimiters without retaining an array of matches.
+      content.scan("]]>") { additional_bytes += 12 }
+      check_budget(additional_bytes)
+      append("<![CDATA[#{content.gsub(']]>', ']]]]><![CDATA[>')}]]>")
+      self
+    end
+
     # Raw append, no newline.
     def raw(string)
       append(string)

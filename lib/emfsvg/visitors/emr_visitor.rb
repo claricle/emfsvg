@@ -869,7 +869,7 @@ module Emfsvg
         @builder.raw(clip_path_attr_string)
         emit_text_style(font, font_height, x, y)
         @builder.raw(">")
-        @builder.raw("<![CDATA[#{text}]]>")
+        @builder.cdata(text)
         @builder.rawln("</text>")
       end
 
@@ -1511,7 +1511,7 @@ module Emfsvg
         @builder.raw(clip_path_attr_string)
         emit_text_style(font, font_height, x, y)
         @builder.raw(">")
-        @builder.raw("<![CDATA[#{text}]]>")
+        @builder.cdata(text)
         @builder.rawln("</text>")
       end
 
