@@ -27,6 +27,16 @@ module Emfsvg
       self
     end
 
+    def cdata(content)
+      additional_bytes = content.bytesize + 12 # Opening and closing delimiters.
+      check_budget(additional_bytes)
+      # A block scan counts delimiters without retaining an array of matches.
+      content.scan("]]>") { additional_bytes += 12 }
+      check_budget(additional_bytes)
+      append("<![CDATA[#{content.gsub(']]>', ']]]]><![CDATA[>')}]]>")
+      self
+    end
+
     # Raw append, no newline.
     def raw(string)
       append(string)
