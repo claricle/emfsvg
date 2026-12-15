@@ -52,6 +52,18 @@ RSpec.describe Emfsvg::GlyphIndexMapper do
     expect(mapper.map([3, 9, 20], **font_options)).to eq("Aא😀")
   end
 
+  it "maps identical font bytes from binary and UTF-8 provider strings" do
+    # A multibyte sequence in the table checksum makes character and byte offsets differ.
+    binary = font_bytes.dup
+    binary[16, 4] = "\xC2\xA2\x00\x00".b
+    utf8 = binary.dup.force_encoding(Encoding::UTF_8).freeze
+
+    [binary, utf8].each do |data|
+      lookup = described_class.new(font_provider: ->(_family) { data })
+      expect(lookup.map([3, 9, 20], **font_options)).to eq("Aא😀")
+    end
+  end
+
   it "reuses the parsed cmap for repeated runs of the same font" do
     2.times { expect(mapper.map([3], **font_options)).to eq("A") }
     expect(requests).to eq(["Pinned Test"])

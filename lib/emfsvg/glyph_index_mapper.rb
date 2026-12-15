@@ -72,6 +72,7 @@ module Emfsvg
     # {glyph_id => codepoint}. Uses fontisan's Cmap parser.
     def parse_cmap_reverse(bytes)
       require "fontisan"
+      bytes = bytes.b
       num_tables = bytes[4, 2].unpack1("n").to_i
       cmap_offset = cmap_length = nil
       (0...num_tables).each do |i|
