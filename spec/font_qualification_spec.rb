@@ -28,14 +28,18 @@ RSpec.describe FontQualification do
     expect { qualifier }.to raise_error(/Missing license provenance for verdana_bold/)
   end
 
-  it "isolates the inventory and applies David fallback only in its generated configuration" do
+  it "isolates the C inventory and binds David to Verdana in its generated configuration" do
     extra = File.join(@directory, "unqualified.ttf")
     File.write(extra, "unqualified")
     previous = ENV.fetch("FONTCONFIG_FILE", nil)
     configuration = qualifier.configuration(File.join(@directory, "cache"))
     document = REXML::Document.new(configuration)
     expect(REXML::XPath.match(document, "//include")).to be_empty
-    expect(REXML::XPath.match(document, "//rejectfont/glob").map(&:text)).to eq([File.realpath(extra)])
+    allowed = REXML::XPath.match(document, "//acceptfont/glob").map(&:text)
+    paths = @contract.fetch("fonts").values.map { |font| File.realpath(font.fetch("path")) }
+    expect(allowed).to eq([File.realpath(@directory), *paths])
+    expect(allowed).not_to include(File.realpath(extra))
+    expect(REXML::XPath.match(document, "//rejectfont/glob").map(&:text)).to eq(["*"])
     expect(REXML::XPath.first(document, "//test[@name='family']/string").text).to eq("David")
     expect(REXML::XPath.first(document, "//edit[@name='family']/string").text).to eq("Verdana")
     expect(ENV.fetch("FONTCONFIG_FILE", nil)).to eq(previous)
@@ -92,14 +96,14 @@ RSpec.describe FontQualification do
     expect(qualifier.ruby_vectors.map { |vector| vector.fetch("output") }).to eq(["אבגד", "“ƒΩ≈", "", "", ","])
   end
 
-  it "rejects inventory contamination before attesting resolver candidates" do
-    paths = @contract.fetch("fonts").values.map { |font| font.fetch("path") }
-    extra = File.join(@directory, "extra.ttf")
-    File.write(extra, "extra")
-    inventory = (paths + [extra]).join("\n")
-    format = described_class::FONTCONFIG_FORMAT
-    allow(qualifier).to receive(:capture).with("fc-list", "-f", format).and_return(inventory)
+  it "rejects inventory contamination before attesting provider choices" do
+    @contract.fetch("fonts")["extra"] = qualification_font(File.join(@directory, "extra.ttf"), {})
     expect { qualifier.attest_fonts }.to raise_error(/inventory differs/)
+  end
+
+  it "rejects a missing face before exposing a provider" do
+    @contract.fetch("fonts").delete("verdana_bold")
+    expect { qualifier.font_provider }.to raise_error(/inventory differs/)
   end
 
   it "removes a stale success report when an input fails validation" do
@@ -128,61 +132,42 @@ RSpec.describe FontQualification do
       .to eq(@contract.fetch("fonts").values.map { |font| font.fetch("sha256") })
     expect(result.fetch("ruby_vectors").map { |vector| vector.fetch("output") }).to eq(["אבגד", "“ƒΩ≈", "", "", ","])
     expect(JSON.parse(File.read(File.join(@directory, "qualification.json")))).to eq(result)
-    argv = File.readlines(File.join(@directory, "commands", "fc-match-argv.log"), chomp: true).map do |line|
-      JSON.parse(line)
-    end.first(4)
-    format_argument = described_class::FONTCONFIG_FORMAT
-    expect(argv).to eq(
-      [["-f", format_argument, "Arial"], ["-f", format_argument, "Arial:weight=bold"],
-       ["-f", format_argument, "David"], ["-f", format_argument, "David:weight=bold"]]
-    )
+    expect(result.fetch("fonts").map { |font| font.fetch("pattern") })
+      .to eq(["Arial", "Arial:weight=bold", "David", "David:weight=bold"])
+    expect(result.fetch("fonts").map { |font| font.fetch("path") })
+      .to eq(@contract.fetch("fonts").values.map { |font| File.realpath(font.fetch("path")) })
+    expect(result.fetch("fonts").map { |font| font.fetch("cmap_sha256") })
+      .to eq(@contract.fetch("fonts").values.map { |font| font.fetch("cmap_sha256") })
+    expect(result).not_to have_key("fontconfig_sha256")
+    expect(File.exist?(File.join(@directory, "fonts.conf"))).to be(false)
   end
 
-  it "selects the requested family when a command wrapper appends an argument" do
-    fonts = @contract.fetch("fonts").transform_values { |font| font.fetch("path") }
-    resolver = File.join(@directory, "fc-match")
-    File.write(resolver, qualification_resolver(fonts))
-    configuration = File.join(@directory, "fonts.conf")
-    File.write(configuration, "isolated configuration")
-
-    stdout, stderr, status = Open3.capture3({ "FONTCONFIG_FILE" => configuration }, RbConfig.ruby, resolver,
-                                            "-f", "format", "Arial", "")
-
-    expect(status.exitstatus).to eq(0), stderr
-    expect(stdout.strip).to eq(@contract.fetch("fonts").fetch("arial_regular").fetch("path"))
+  it "selects the requested regular face independently of contract order" do
+    @contract["fonts"] = @contract.fetch("fonts").to_a.reverse.to_h
+    provider = qualifier.font_provider
+    expect(provider.call("Arial")).to eq(File.binread(@contract.fetch("fonts").fetch("arial_regular").fetch("path")))
+    expect(provider.call("David")).to eq(File.binread(@contract.fetch("fonts").fetch("verdana_regular").fetch("path")))
   end
 
-  it "preserves the resolver family across Windows batch argument forwarding" do
-    fonts = @contract.fetch("fonts").transform_values { |font| font.fetch("path") }
-    resolver = File.join(@directory, "fc-match")
-    File.write(resolver, qualification_resolver(fonts))
-    configuration = File.join(@directory, "fonts.conf")
-    File.write(configuration, "isolated configuration")
-
-    stdout, stderr, status = Open3.capture3(
-      { "FONTCONFIG_FILE" => configuration, "FONTCONFIG_BATCH_SIMULATION" => "1" },
-      RbConfig.ruby, resolver, "-f", described_class::FONTCONFIG_FORMAT, "Arial"
-    )
-
-    expect(status.exitstatus).to eq(0), stderr
-    expect(stdout.strip).to eq(@contract.fetch("fonts").fetch("arial_regular").fetch("path"))
-    expect(JSON.parse(File.read(File.join(@directory, "fc-match-argv.log"))))
-      .to eq(["-f", described_class::FONTCONFIG_FORMAT, "Arial"])
+  it "preserves exact family and weight keys without shell or batch argument forwarding" do
+    fonts = @contract.fetch("fonts")
+    # Distinguish bold bytes from regular even though both meet the required mappings.
+    { "Arial" => "arial_bold", "David" => "verdana_bold" }.each do |family, role|
+      mappings = described_class::REQUIRED.fetch(family).merge(900 => 0x2603)
+      fonts[role] = qualification_font(File.join(@directory, "#{family} bold.ttf"), mappings)
+    end
+    expect(Open3).not_to receive(:capture3)
+    provider = qualifier.font_provider
+    expect(provider.call("Arial:weight=bold")).to eq(File.binread(fonts.fetch("arial_bold").fetch("path")))
+    expect(provider.call("David:weight=bold")).to eq(File.binread(fonts.fetch("verdana_bold").fetch("path")))
+    expect(provider.call("Arial")).to eq(File.binread(fonts.fetch("arial_regular").fetch("path")))
+    expect(provider.call("David")).to eq(File.binread(fonts.fetch("verdana_regular").fetch("path")))
   end
 
-  it "reports unexpected resolver arguments instead of silently choosing Verdana" do
-    fonts = @contract.fetch("fonts").transform_values { |font| font.fetch("path") }
-    resolver = File.join(@directory, "fc-match")
-    File.write(resolver, qualification_resolver(fonts))
-    configuration = File.join(@directory, "fonts.conf")
-    File.write(configuration, "isolated configuration")
-
-    _stdout, stderr, status = Open3.capture3({ "FONTCONFIG_FILE" => configuration }, RbConfig.ruby, resolver,
-                                             "-f", "format", "unrecognized-family")
-
-    expect(status.exitstatus).to eq(1)
-    expect(stderr).to include('Unexpected fc-match argv: ["-f", "format", "unrecognized-family"]')
-    expect(File.read(File.join(@directory, "fc-match-argv.log"))).to eq("[\"-f\",\"format\",\"unrecognized-family\"]\n")
+  it "reports the unexpected provider key instead of silently choosing Verdana" do
+    provider = qualifier.font_provider
+    expect { provider.call("unrecognized-family") }.to raise_error(KeyError, /unrecognized-family/)
+    expect { provider.call("Arial:weight=unknown") }.to raise_error(KeyError, /Arial:weight=unknown/)
   end
 
   it "keeps the default pinned C hash check and removes stale reports on native failure" do
@@ -209,11 +194,15 @@ RSpec.describe FontQualification do
 
   it "runs the native vectors in the default report mode" do
     configuration = File.join(@directory, "fonts.conf")
-    File.write(configuration, qualifier.configuration(File.join(@directory, "cache")))
-    allow(ENV).to receive(:fetch).with("FONTCONFIG_FILE").and_return(configuration)
+    @contract["output_directory"] = @directory
+    previous = ENV.values_at("FONTCONFIG_FILE", "FONTCONFIG_PATH")
     allow(qualifier).to receive_messages(attest_fonts: [], ruby_vectors: [])
-    expect(qualifier).to receive(:native_vectors).and_return({ "fixtures" => [183, 185] })
+    expect(qualifier).to receive(:native_vectors)
+      .with({ "FONTCONFIG_FILE" => configuration, "FONTCONFIG_PATH" => @directory })
+      .and_return({ "fixtures" => [183, 185] })
     result = qualifier.probe
+    expect(ENV.values_at("FONTCONFIG_FILE", "FONTCONFIG_PATH")).to eq(previous)
+    expect(result.fetch("fontconfig_sha256")).to eq(Digest::SHA256.file(configuration).hexdigest)
     expect(result.fetch("mode")).to eq("full")
     expect(result.fetch("scope")).to start_with("Ruby and pinned C glyph vectors only")
     expect(result.fetch("c_reference")).to eq("fixtures" => [183, 185])
