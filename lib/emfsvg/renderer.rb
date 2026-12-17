@@ -7,7 +7,7 @@ module Emfsvg
   # Top-level renderer: walks an Emf::Model::Metafile and emits an SVG
   # string via SvgBuilder.
   #
-  # Matches the exact SVG structure of libemf2svg:
+  # Follows the SVG structure of libemf2svg, adding a root viewBox:
   #   1. XML declaration
   #   2. <svg version="1.1" ... width="W.0000" height="H.0000">
   #   3. <g transform="translate(-RefX, -RefY)">  (header translate)
@@ -149,7 +149,8 @@ module Emfsvg
         "xmlns" => "http://www.w3.org/2000/svg",
         "xmlns:xlink" => "http://www.w3.org/1999/xlink",
         "width" => w,
-        "height" => h
+        "height" => h,
+        "viewBox" => "0 0 #{w} #{h}"
       }
       attrs["xmlns:svg"] = "http://www.w3.org/2000/svg" if @options.namespace == "svg"
       @builder.raw("<")

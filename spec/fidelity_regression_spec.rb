@@ -11,7 +11,7 @@ RSpec.describe "EMF→SVG fidelity vs libemf2svg (regression floor)", :live_refe
     expect(fixtures).not_to be_empty
 
     fixtures.each do |emf_path|
-      emfsvg_svg = Emfsvg.from_file(emf_path)
+      emfsvg_svg = Emfsvg::SpecSupport::ParityComparison.c_reference_bytes(Emfsvg::Compat.generate_emfsvg(emf_path))
       ref_svg = Emfsvg::Compat.generate_reference(emf_path)
       comparison = Emfsvg::SvgMatcher.compare(emfsvg_svg, ref_svg, tolerance: 1.0)
 

@@ -38,7 +38,7 @@ module Emfsvg
         %w[run_compat_check.rb run_round_trip.rb run_emf_svg_compare.rb].each do |script|
           FileUtils.cp(File.join(ParityCorpus::PROJECT_ROOT, "scripts", script), File.join(project, "scripts", script))
         end
-        %w[parity_corpus.rb emfsvg_compat.rb svg_matcher.rb].each do |support|
+        %w[parity_corpus.rb parity_comparison.rb emfsvg_compat.rb svg_matcher.rb].each do |support|
           FileUtils.cp(File.join(__dir__, support), File.join(project, "spec/support", support))
         end
         FileUtils.cp(manifest_path, File.join(project, "spec/fixtures/parity_manifest.yml"))

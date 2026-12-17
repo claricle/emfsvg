@@ -38,7 +38,8 @@ RSpec.describe "solid-fill BitBlt parity" do
       file.write(bytes)
       file.flush
 
-      expect(Emfsvg::Compat.generate_reference(file.path)).to eq(Emfsvg.from_bytes(bytes))
+      ruby_bytes = Emfsvg::SpecSupport::ParityComparison.c_reference_bytes(Emfsvg.from_bytes(bytes))
+      expect(Emfsvg::Compat.generate_reference(file.path)).to eq(ruby_bytes)
     end
   end
 

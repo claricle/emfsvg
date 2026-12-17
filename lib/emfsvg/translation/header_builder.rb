@@ -59,7 +59,7 @@ module Emfsvg
       # integral dimensions greater than 2; anything else keeps the
       # ordinary path.
       def legacy_header?(document)
-        document.view_box.nil? &&
+        document.default_viewport? &&
           document.legacy_broken_y_header? &&
           [document.width, document.height].all? { |d| (d % 1).zero? && d > 2 }
       end

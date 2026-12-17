@@ -19,7 +19,7 @@ RSpec.describe "Compatibility tooling font providers" do
     paths.each do |path|
       actual = nil
       expect { actual = Emfsvg::Compat.generate_emfsvg(path) }.not_to output.to_stderr
-      expect(actual).to eq(golden(path))
+      expect(Emfsvg::SpecSupport::ParityComparison.c_reference_bytes(actual)).to eq(golden(path))
     end
   end
 
@@ -45,12 +45,15 @@ RSpec.describe "Compatibility tooling font providers" do
       allow(Emfsvg::Compat).to receive(:validate_reference!)
       allow(Emfsvg::Compat).to receive(:generate_reference) { |path| golden(path) }
       allow(Emfsvg).to receive(:from_file).and_wrap_original do |method, path, **options|
-        method.call(path, **options).tap { |svg| expect(svg).to eq(golden(path)) }
+        method.call(path, **options).tap do |svg|
+          expect(Emfsvg::SpecSupport::ParityComparison.c_reference_bytes(svg)).to eq(golden(path))
+        end
       end
       stub_const("ARGV", [])
 
+      summary = script == "run_emf_svg_compare.rb" ? /^Byte-equal: +2$/ : /Compatibility matrix \(2 fixtures\)/
       expect do
-        expect { load File.expand_path("../scripts/#{script}", __dir__) }.to output.to_stdout
+        expect { load File.expand_path("../scripts/#{script}", __dir__) }.to output(summary).to_stdout
       end.not_to output.to_stderr
     end
   end
@@ -72,7 +75,7 @@ RSpec.describe "Compatibility tooling font providers" do
 
     expect do
       actual = catch(:rendered) { context.instance_eval(File.read(script), script) }
-      expect(actual).to eq(expected_svg)
+      expect(Emfsvg::SpecSupport::ParityComparison.c_reference_bytes(actual)).to eq(expected_svg)
     end.not_to output.to_stderr
   end
 end

@@ -20,7 +20,8 @@ RSpec.describe "emfsvg vs libemf2svg reference" do
 
       it "#{name}.emf matches C bytes" do
         expected = File.binread(reference)
-        actual = Emfsvg.from_file(source, font_provider: font_provider)
+        svg = Emfsvg.from_file(source, font_provider: font_provider)
+        actual = comparison.c_reference_bytes(svg)
         message = lambda do
           comparison.difference(group: "ruby_to_c_golden", name: name, reference: reference,
                                 expected: expected, actual: actual)
@@ -46,14 +47,15 @@ RSpec.describe "emfsvg vs libemf2svg reference" do
 
       it "#{name}.emf matches C bytes and contains valid SVG elements" do
         expected = File.binread(reference)
-        actual = Emfsvg.from_file(corpus.source_path(entry), font_provider: font_provider)
+        svg = Emfsvg.from_file(corpus.source_path(entry), font_provider: font_provider)
+        actual = comparison.c_reference_bytes(svg)
         aggregate_failures do
           message = lambda do
             comparison.difference(group: "fixed_sample", name: name, reference: reference,
                                   expected: expected, actual: actual)
           end
           expect(actual.b == expected).to be(true), message
-          root = Emfsvg::Compat.parse_svg(actual)
+          root = Emfsvg::Compat.parse_svg(svg)
           expect(root).not_to be_nil
           if root
             valid = %w[svg g path rect ellipse line polyline polygon circle text image defs clipPath clippath use]
@@ -70,8 +72,9 @@ RSpec.describe "emfsvg vs libemf2svg reference" do
     rows = corpus.fixtures.map do |entry|
       source = corpus.source_path(entry)
       reference = corpus.artifact_path(entry, "golden")
+      svg = Emfsvg.from_file(source, font_provider: font_provider)
       [entry.fetch("name"), Digest::SHA256.file(source).hexdigest, Digest::SHA256.file(reference).hexdigest,
-       Digest::SHA256.hexdigest(Emfsvg.from_file(source, font_provider: font_provider))]
+       Digest::SHA256.hexdigest(comparison.c_reference_bytes(svg))]
     end
     expect(comparison.inventory_digest(rows)).to eq(inventory.fetch("compatibility_sha256"))
   end
