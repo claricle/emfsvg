@@ -54,7 +54,7 @@ module Emfsvg
       @dc = DeviceContext.new
       @object_table = ObjectTable.new
       @transform_stack = TransformStack.new
-      BsdRand.reset
+      @clip_id_generator = BsdRand.new
     end
 
     def call
@@ -184,7 +184,8 @@ module Emfsvg
         frame: Visitors::EmrVisitor::Frame.new(scaling: @scaling, ref_x: @ref_x, ref_y: @ref_y,
                                                px_per_mm: @px_per_mm),
         path_actions: path_actions,
-        path_transforms: path_transforms
+        path_transforms: path_transforms,
+        clip_id_generator: @clip_id_generator
       )
       records.each_with_index do |record, idx|
         visitor.current_record_idx = idx
